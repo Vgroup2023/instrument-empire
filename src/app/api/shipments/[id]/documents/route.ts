@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 /** Upload a commercial invoice (PDF or image). Claude reads it; a person confirms before anything on the shipment changes. */
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     if (!llmEnabled()) return NextResponse.json({ error: 'Reading documents needs Claude. Set ANTHROPIC_API_KEY on the server.' }, { status: 400 });
@@ -38,3 +39,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return apiErrorResponse(err);
   }
 }
+
+export const POST = guarded({ resource: 'shipment', method: 'POST' }, handlePOST);

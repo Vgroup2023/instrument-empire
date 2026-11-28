@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { addShipmentEvent } from '@/lib/agents/events';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -6,7 +7,7 @@ import { readJson } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const b = (await readJson(request)) as unknown as { type?: string; location?: string; note?: string; occurredAt?: string };
@@ -19,3 +20,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return apiErrorResponse(err);
   }
 }
+
+export const POST = guarded({ resource: 'shipment', method: 'POST' }, handlePOST);

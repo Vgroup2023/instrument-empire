@@ -36,9 +36,14 @@ const ORG_PERMISSIONS = [
 ] as const;
 export type OrgPermission = (typeof ORG_PERMISSIONS)[number];
 
-const moduleOf = new Map<string, ModuleKey>();
-for (const m of MODULES) for (const r of RESOURCES[m]) moduleOf.set(r, m);
-export const moduleForResource = (resource: string): ModuleKey | undefined => moduleOf.get(resource);
+// A resource belongs to the module listed above and, where the old access rules shared it, to others as well (customers,
+// products, invoices, estimates and quotes are used by more than one department). Holding any of its modules in a team is enough.
+const SHARED_WITH: Partial<Record<string, readonly ModuleKey[]>> = {
+  invoice: ['sales'], estimate: ['sales'], customer: ['sales', 'operations'], product: ['finance', 'sales'], rfq: ['operations'], quote: ['operations'],
+};
+const modulesOf = new Map<string, ModuleKey[]>();
+for (const m of MODULES) for (const r of RESOURCES[m]) modulesOf.set(r, [m, ...(SHARED_WITH[r] ?? [])]);
+export const moduleForResource = (resource: string): ModuleKey | undefined => modulesOf.get(resource)?.[0];
 
 /** What a signed-in person is, inside one organization. Built from the membership tables, never from the cookie. */
 export interface Membership {
@@ -71,7 +76,8 @@ const orgBaseline: Record<OrgRole, ReadonlySet<string>> = {
 
 const teamGrants: Record<TeamRole, readonly Action[]> = {
   viewer: ['read'],
-  editor: ['read', 'write'],
+  // Editors can delete today (members have always been able to), so the move to team roles keeps that. Tightening it is a later, deliberate step.
+  editor: ['read', 'write', 'delete'],
   team_lead: ['read', 'write', 'delete', 'approve'],
 };
 
@@ -86,10 +92,10 @@ export function can(m: Membership | null | undefined, permission: Permission, sc
   if (base.has('*') || base.has(permission)) return true;
 
   const [resource, action] = permission.split(':') as [string, Action];
-  const mod = moduleOf.get(resource);
-  if (!mod) return false; // organization-level capabilities are only ever granted by the baseline above
+  const mods = modulesOf.get(resource);
+  if (!mods) return false; // organization-level capabilities are only ever granted by the baseline above
   // Work in a team: the team must be one the person belongs to, and its role must grant the action.
-  const mine = m.teams.filter((t) => t.module === mod && (scope.teamId == null || t.teamId === scope.teamId));
+  const mine = m.teams.filter((t) => t.module !== null && mods.includes(t.module) && (scope.teamId == null || t.teamId === scope.teamId));
   if (scope.teamId != null && !m.teams.some((t) => t.teamId === scope.teamId)) return false;
   return mine.some((t) => teamGrants[t.role].includes(action));
 }

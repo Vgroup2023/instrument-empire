@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   createRecurringTemplate,
@@ -10,7 +11,7 @@ import { readJson } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+async function handleGET() {
   try {
     const templates = await listRecurringTemplates();
     return NextResponse.json({ templates });
@@ -19,7 +20,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = (await readJson(request)) as unknown as CreateRecurringInput;
     const template = await createRecurringTemplate(body);
@@ -28,3 +29,6 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ permission: 'org:settings', method: 'GET' }, handleGET);
+export const POST = guarded({ permission: 'org:settings', method: 'POST' }, handlePOST);

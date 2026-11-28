@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/apiError';
 import { readJson } from '@/lib/http';
@@ -7,7 +8,7 @@ import { loadRulesView, savePriorJob, savePrice, saveRoutingRule, saveSettings }
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+async function handleGET() {
   try {
     return NextResponse.json(await loadRulesView());
   } catch (err) {
@@ -16,7 +17,7 @@ export async function GET() {
 }
 
 /** POST { kind: settings | price | routing | job, ...fields }. Saving an existing material+vendor or operation updates it. */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = await readJson(request);
     switch (body.kind) {
@@ -39,3 +40,6 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'quote', method: 'GET' }, handleGET);
+export const POST = guarded({ resource: 'quote', method: 'POST' }, handlePOST);

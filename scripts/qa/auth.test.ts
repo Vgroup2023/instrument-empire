@@ -23,6 +23,8 @@ async function main() {
   assert.ok(canAccess(mgr, '/api/crm/deals', 'POST') && !canAccess(mgr, '/api/payments'));
   // A viewer reads but never writes.
   assert.ok(canAccess(view, '/api/invoices', 'GET') && !canAccess(view, '/api/invoices', 'POST') && !canAccess(view, '/api/auth/password', 'POST'));
+  // Signing out works for every role, a view-only person included (it only clears their own cookie).
+  assert.ok(isPublicPath('/api/logout') && !canAccess(view, '/api/logout', 'POST'));
   // A path nobody listed is closed to everyone but owners and admins.
   assert.equal(needFor('/dashboard/brand-new-page'), null);
   assert.ok(canAccess(owner, '/dashboard/brand-new-page') && !canAccess(fin, '/dashboard/brand-new-page'));

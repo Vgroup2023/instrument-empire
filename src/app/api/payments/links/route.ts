@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { createPaymentLink, listPaymentLinks, type CreatePaymentLinkInput } from '@/lib/quickbooks/payments';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -6,7 +7,7 @@ import { readJson } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+async function handleGET() {
   try {
     const links = await listPaymentLinks();
     return NextResponse.json({ links });
@@ -15,7 +16,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = (await readJson(request)) as unknown as CreatePaymentLinkInput;
     const link = await createPaymentLink(body);
@@ -24,3 +25,6 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'payment', method: 'GET' }, handleGET);
+export const POST = guarded({ resource: 'payment', method: 'POST' }, handlePOST);

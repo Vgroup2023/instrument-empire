@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/apiError';
 import { deleteRule } from '@/lib/quoting/service';
@@ -5,7 +6,7 @@ import { deleteRule } from '@/lib/quoting/service';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ kind: string; id: string }> }) {
+async function handleDELETE(_request: NextRequest, { params }: { params: Promise<{ kind: string; id: string }> }) {
   try {
     const { kind, id } = await params;
     await deleteRule(kind, id);
@@ -14,3 +15,5 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return apiErrorResponse(err);
   }
 }
+
+export const DELETE = guarded({ resource: 'quote', method: 'DELETE' }, handleDELETE);

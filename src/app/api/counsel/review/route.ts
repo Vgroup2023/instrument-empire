@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/apiError';
 import { readJson } from '@/lib/http';
@@ -13,7 +14,7 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 /** Reads a contract (pasted text, a PDF or a Word file) and returns a structured review. */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     if (!llmEnabled()) {
       return NextResponse.json({ error: 'Contract review needs an Anthropic key. Set ANTHROPIC_API_KEY on the server.', code: 'llm_off' }, { status: 503 });
@@ -57,3 +58,5 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = guarded({ resource: 'counsel', method: 'POST' }, handlePOST);

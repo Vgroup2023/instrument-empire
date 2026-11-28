@@ -34,3 +34,36 @@ for (const l of listed) if (!routes.some((r) => r.file === l)) stale.push(`${l} 
 assert.deepEqual(missing, [], `these routes are neither guarded nor listed; wrap them in guarded(...): ${missing.join(', ')}`);
 assert.deepEqual(stale, [], `remove these from scripts/qa/unguarded-routes.txt: ${stale.join(', ')}`);
 console.log(`route guards: ok (${guardedCount} guarded, ${exempt} public or sign-in only, ${listed.size} still to convert)`);
+
+// ---- parity: moving a route from the old role and department rules to can() must not change who gets in ----
+import { canAccess, DEPARTMENT_KEYS, ROLE_KEYS, type Principal } from '../../src/lib/auth/permissions';
+import { can, type Membership, type ModuleKey, type OrgRole, type TeamRole } from '../../src/lib/tenancy/permissions';
+import { permissionFor } from '../../src/lib/tenancy/guard';
+
+// The same mapping the backfill in migration 0027 applies to existing accounts.
+function membershipFor(p: Principal): Membership {
+  const orgRole: OrgRole = p.role === 'owner' ? 'org_owner' : p.role === 'admin' ? 'it_admin' : 'employee';
+  const teamRole: TeamRole = p.role === 'owner' || p.role === 'manager' ? 'team_lead' : p.role === 'viewer' ? 'viewer' : 'editor';
+  const modules: ModuleKey[] = p.role === 'owner' || p.role === 'admin' ? [...DEPARTMENT_KEYS] : p.departments;
+  return { userId: 'u', organizationId: 'o', orgRole, status: 'active', teams: modules.map((m) => ({ teamId: `t-${m}`, role: teamRole, module: m })) };
+}
+
+const principals: Principal[] = [];
+for (const role of ROLE_KEYS) {
+  principals.push({ role, departments: [] });
+  for (const d of DEPARTMENT_KEYS) principals.push({ role, departments: [d] });
+  principals.push({ role, departments: ['finance', 'sales'] });
+}
+const differences: string[] = [];
+for (const r of routes) {
+  for (const m of r.source.matchAll(/guarded\(\{ (resource|permission): '([\w:]+)', method: '(\w+)'/g)) {
+    const spec = (m[1] === 'resource' ? { resource: m[2], method: m[3] } : { permission: m[2], method: m[3] }) as never;
+    for (const p of principals) {
+      const old = canAccess(p, r.urlPath.replace(/\[(\w+)\]/g, '1'), m[3]);
+      const now = can(membershipFor(p), permissionFor(spec), { organizationId: 'o' });
+      if (old !== now) differences.push(`${m[3]} ${r.urlPath} as ${p.role}[${p.departments.join(',')}]: old ${old}, can() ${now}`);
+    }
+  }
+}
+assert.deepEqual(differences.slice(0, 15), [], `${differences.length} access differences between the old rules and can(); first shown`);
+console.log(`route parity: ok (${principals.length} kinds of account checked against every guarded route)`);

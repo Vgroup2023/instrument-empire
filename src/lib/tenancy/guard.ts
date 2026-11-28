@@ -12,15 +12,18 @@ export type TenancyMode = 'off' | 'shadow' | 'enforce';
 export const tenancyMode = (env: NodeJS.ProcessEnv = process.env): TenancyMode => (env.TENANCY_MODE === 'shadow' || env.TENANCY_MODE === 'enforce' ? env.TENANCY_MODE : 'off');
 
 type Method = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-export interface GuardSpec {
-  resource: Resource;
-  method: Method;
-  /** Overrides the action implied by the method, e.g. 'approve'. */
-  action?: 'read' | 'write' | 'delete' | 'approve';
-}
+export type GuardSpec =
+  | {
+      resource: Resource;
+      method: Method;
+      /** Overrides the action implied by the method, e.g. 'approve'. */
+      action?: 'read' | 'write' | 'delete' | 'approve';
+    }
+  // Organization-level capabilities (inviting people, SSO, audit trail, settings) name the permission directly.
+  | { permission: Permission; method: Method };
 
 export const actionFor = (method: Method): 'read' | 'write' | 'delete' => (method === 'GET' || method === 'HEAD' ? 'read' : method === 'DELETE' ? 'delete' : 'write');
-export const permissionFor = (spec: GuardSpec): Permission => `${spec.resource}:${spec.action ?? actionFor(spec.method)}` as Permission;
+export const permissionFor = (spec: GuardSpec): Permission => ('permission' in spec ? spec.permission : (`${spec.resource}:${spec.action ?? actionFor(spec.method)}` as Permission));
 
 /** Pure: what to do with this request. */
 export function decide(mode: TenancyMode, ctx: TenantContext | null, permission: Permission): 'run' | 'run-and-log' | 'unauthenticated' | 'forbidden' {

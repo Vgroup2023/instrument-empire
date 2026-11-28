@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { parseQuarter, pbjFile } from '@/lib/workforce/service';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -6,7 +7,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** The PBJ XML for CMS. A file with problems is refused unless force=1, so a half-finished quarter is never sent by mistake. */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const p = request.nextUrl.searchParams;
     const processType = p.get('processType') === 'merge' ? 'merge' : 'replace';
@@ -25,3 +26,5 @@ export async function GET(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'time', method: 'GET' }, handleGET);

@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/apiError';
 import { getOverview, listExpenseOptions, listRules } from '@/lib/bookkeeping/service';
@@ -5,7 +6,7 @@ import { getOverview, listExpenseOptions, listRules } from '@/lib/bookkeeping/se
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+async function handleGET() {
   try {
     const [overview, rules, options] = await Promise.all([getOverview(), listRules(), listExpenseOptions()]);
     return NextResponse.json({ overview, rules, options });
@@ -13,3 +14,5 @@ export async function GET() {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'bookkeeping', method: 'GET' }, handleGET);

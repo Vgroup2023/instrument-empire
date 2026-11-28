@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -16,7 +17,7 @@ export const maxDuration = 26;
  * Counsel chat. The browser sends the whole conversation (nothing is stored on the server),
  * and the reply streams back as plain text. The sign-in check is done by src/proxy.ts.
  */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     if (!llmEnabled()) {
       return NextResponse.json({ error: 'Counsel needs an Anthropic key. Set ANTHROPIC_API_KEY on the server.', code: 'llm_off' }, { status: 503 });
@@ -74,3 +75,5 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = guarded({ resource: 'counsel', method: 'POST' }, handlePOST);

@@ -18,6 +18,8 @@ export function isPublicPath(pathname: string): boolean {
     // Which sign-in form the login page shows; reveals nothing secret.
     pathname === '/api/auth/mode' ||
     pathname.startsWith('/api/login') ||
+    // Signing out only clears the caller's own cookie, so it must work for every role (a view-only person included).
+    pathname === '/api/logout' ||
     // Called by an external scheduler, not a browser: it authenticates itself with CRON_SECRET.
     pathname.startsWith('/api/recurring/run-due') ||
     // Same for the agent run; the handler checks CRON_SECRET or a session itself.

@@ -1,0 +1,115 @@
+// Tests for organizations, teams, roles and the audit trail.
+// Run: npx tsx scripts/qa/tenancy.test.ts   (the database half needs DATABASE_URL pointing at a migrated database)
+import assert from 'node:assert/strict';
+import postgres from 'postgres';
+import { can, visibleModules, wouldLeaveNoOwner, type Membership } from '../../src/lib/tenancy/permissions';
+import { clientIp, redact } from '../../src/lib/tenancy/audit';
+
+const A = '11111111-1111-1111-1111-111111111111', B = '22222222-2222-2222-2222-222222222222';
+const T1 = 't1', T2 = 't2';
+const member = (over: Partial<Membership>): Membership => ({ userId: 'u', organizationId: A, orgRole: 'employee', status: 'active', teams: [], ...over });
+
+async function main() {
+  // ---- organization roles ----
+  const owner = member({ orgRole: 'org_owner' });
+  assert.ok(can(owner, 'invoice:delete', { organizationId: A }) && can(owner, 'member:suspend', { organizationId: A }));
+  const it = member({ orgRole: 'it_admin' });
+  assert.ok(can(it, 'member:invite', { organizationId: A }) && can(it, 'audit:read', { organizationId: A }) && can(it, 'org:sso', { organizationId: A }));
+  assert.ok(!can(it, 'invoice:read', { organizationId: A }), 'an IT admin manages people, not the books');
+  const bill = member({ orgRole: 'billing_admin' });
+  assert.ok(can(bill, 'billing:manage', { organizationId: A }) && can(bill, 'invoice:read', { organizationId: A }) && !can(bill, 'invoice:write', { organizationId: A }) && !can(bill, 'member:invite', { organizationId: A }));
+  const emp = member({});
+  assert.ok(!can(emp, 'invoice:read', { organizationId: A }) && !can(emp, 'member:invite', { organizationId: A }));
+
+  // ---- team roles ----
+  const viewer = member({ teams: [{ teamId: T1, role: 'viewer', module: 'finance' }] });
+  const editor = member({ teams: [{ teamId: T1, role: 'editor', module: 'finance' }, { teamId: T2, role: 'viewer', module: 'sales' }] });
+  const lead = member({ teams: [{ teamId: T1, role: 'team_lead', module: 'finance' }] });
+  assert.ok(can(viewer, 'invoice:read', { organizationId: A, teamId: T1 }) && !can(viewer, 'invoice:write', { organizationId: A, teamId: T1 }));
+  assert.ok(can(editor, 'invoice:write', { organizationId: A, teamId: T1 }) && !can(editor, 'invoice:delete', { organizationId: A, teamId: T1 }));
+  assert.ok(can(lead, 'invoice:delete', { organizationId: A, teamId: T1 }) && can(lead, 'bill:approve', { organizationId: A, teamId: T1 }));
+  // Right team, wrong module: a Finance editor cannot touch CRM, and a Sales viewer cannot write CRM.
+  assert.ok(!can(editor, 'crm:read', { organizationId: A, teamId: T1 }), 'team 1 is a finance team');
+  assert.ok(can(editor, 'crm:read', { organizationId: A, teamId: T2 }) && !can(editor, 'crm:write', { organizationId: A, teamId: T2 }));
+  // Team 2 data is invisible to someone who is only in team 1.
+  assert.ok(!can(lead, 'invoice:read', { organizationId: A, teamId: T2 }));
+  // No team given: organization-wide data is readable if any of their teams works in that module.
+  assert.ok(can(viewer, 'invoice:read', { organizationId: A }) && !can(viewer, 'payroll:read', { organizationId: A }));
+
+  // ---- another organization is always refused, whatever the role ----
+  for (const m of [owner, it, bill, lead]) {
+    for (const p of ['invoice:read', 'invoice:write', 'member:invite', 'audit:read'] as const) assert.ok(!can(m, p, { organizationId: B, teamId: T1 }), `${m.orgRole} must not reach organization B (${p})`);
+  }
+  // ---- suspended, removed or missing people are refused everything ----
+  assert.ok(!can(member({ orgRole: 'org_owner', status: 'suspended' }), 'invoice:read', { organizationId: A }));
+  assert.ok(!can(member({ orgRole: 'org_owner', status: 'removed' }), 'member:read', { organizationId: A }));
+  assert.ok(!can(null, 'invoice:read', { organizationId: A }) && !can(undefined, 'invoice:read', { organizationId: A }));
+
+  // ---- last owner ----
+  const people = [{ userId: 'o1', orgRole: 'org_owner' as const, status: 'active' as const }, { userId: 'a1', orgRole: 'it_admin' as const, status: 'active' as const }];
+  assert.ok(wouldLeaveNoOwner(people, { userId: 'o1', to: 'employee' }) && wouldLeaveNoOwner(people, { userId: 'o1', status: 'suspended' }));
+  assert.ok(!wouldLeaveNoOwner(people, { userId: 'a1', status: 'suspended' }));
+  assert.ok(!wouldLeaveNoOwner([...people, { userId: 'o2', orgRole: 'org_owner', status: 'active' }], { userId: 'o1', status: 'removed' }));
+
+  // ---- menu ----
+  assert.deepEqual(visibleModules(lead), ['finance']);
+  assert.equal(visibleModules(owner).length, 5);
+  assert.deepEqual(visibleModules(member({ status: 'suspended', orgRole: 'org_owner' })), []);
+
+  // ---- audit helpers ----
+  const r = redact({ role: 'it_admin', password: 'x', nested: { apiKey: 'k', token: 't', ok: 1 }, list: [{ secret: 's', n: 2 }] }) as Record<string, unknown>;
+  assert.equal(r.password, '[removed]');
+  assert.deepEqual(r.nested, { apiKey: '[removed]', token: '[removed]', ok: 1 });
+  assert.deepEqual(r.list, [{ secret: '[removed]', n: 2 }]);
+  assert.equal(r.role, 'it_admin');
+  assert.equal(clientIp(new Headers({ 'x-nf-client-connection-ip': '203.0.113.9', 'x-forwarded-for': '1.1.1.1' })), '203.0.113.9');
+  assert.equal(clientIp(new Headers({ 'x-forwarded-for': '198.51.100.4, 10.0.0.1' })), '198.51.100.4');
+  assert.equal(clientIp(new Headers()), null);
+
+  if (!process.env.DATABASE_URL) { console.log('tenancy: ok (rules only; set DATABASE_URL to run the database checks too)'); return; }
+
+  // ---- database ----
+  const sql = postgres(process.env.DATABASE_URL, { max: 1, ssl: process.env.DATABASE_SSL === 'off' ? false : 'require', onnotice: () => {} });
+  try {
+    const rows = await sql`select count(*)::int as n from organizations where slug = 'globlexai'`;
+    assert.equal(rows[0].n, 1, 'the default organization exists');
+    const teams = await sql`select count(*)::int as n from teams t join organizations o on o.id = t.organization_id where o.slug = 'globlexai' and t.department_key is not null`;
+    assert.equal(teams[0].n, 5, 'five department teams');
+    const orphans = await sql`select count(*)::int as n from app_users u where not exists (select 1 from organization_memberships m where m.user_id = u.id)`;
+    assert.equal(orphans[0].n, 0, 'every existing account was given a membership');
+
+    const ROLLBACK = new Error('rollback');
+    await sql.begin(async (tx) => {
+      const [o2] = await tx`insert into organizations (name, slug) values ('Org B', ${'b-' + Date.now()}) returning id`;
+      const [t2] = await tx`insert into teams (organization_id, name) values (${o2.id}, 'Team 2') returning id`;
+      const [u] = await tx`insert into app_users (email, name, status) values (${`t${Date.now()}@example.com`}, 'T', 'active') returning id`;
+      const [home] = await tx`select id from organizations where slug = 'globlexai'`;
+      // A team membership cannot pair the default organization with a team that belongs to Org B.
+      await tx`savepoint s1`;
+      await assert.rejects(() => tx`insert into team_memberships (user_id, organization_id, team_id) values (${u.id}, ${home.id}, ${t2.id})`, /foreign key|violates/i);
+      await tx`rollback to savepoint s1`;
+      await tx`insert into team_memberships (user_id, organization_id, team_id) values (${u.id}, ${o2.id}, ${t2.id})`;
+      // Bad role values are refused by the database itself.
+      await tx`savepoint s2`;
+      await assert.rejects(() => tx`insert into organization_memberships (user_id, organization_id, role) values (${u.id}, ${o2.id}, 'god')`, /check/i);
+      await tx`rollback to savepoint s2`;
+      // The audit trail takes inserts and refuses changes, deletes and truncation.
+      await tx`insert into audit_logs (organization_id, actor_id, action, target_type, metadata) values (${o2.id}, ${u.id}, 'member.invited', 'user', '{"role":"employee"}')`;
+      await tx`savepoint s3`;
+      await assert.rejects(() => tx`update audit_logs set action = 'x' where organization_id = ${o2.id}`, /append-only/);
+      await tx`rollback to savepoint s3`;
+      await tx`savepoint s4`;
+      await assert.rejects(() => tx`delete from audit_logs where organization_id = ${o2.id}`, /append-only/);
+      await tx`rollback to savepoint s4`;
+      await tx`savepoint s5`;
+      await assert.rejects(() => tx`truncate audit_logs`, /append-only/);
+      await tx`rollback to savepoint s5`;
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+    console.log('tenancy: ok (rules and database)');
+  } finally {
+    await sql.end();
+  }
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

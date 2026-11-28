@@ -46,6 +46,9 @@ jobs:
       - name: Accounts and access tests
         run: npm run qa:auth
 
+      - name: Tenancy and roles tests
+        run: npm run qa:tenancy
+
       - name: Tax review agent tests
         run: npm run qa:taxreview
 

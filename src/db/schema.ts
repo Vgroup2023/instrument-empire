@@ -1368,3 +1368,112 @@ export const teamTasks = pgTable(
     index('ix_team_tasks_user').on(t.toUserId, t.status),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Tenancy: organizations, teams, memberships and the audit trail
+// ---------------------------------------------------------------------------
+// One database serves many companies. A company is an organization; the departments inside it are teams. A person is one
+// row in app_users and joins any number of organizations and teams through the membership tables, so the role lives on the
+// membership, not on the person. app_users.role and .departments stay for now so nothing changes until the app reads memberships.
+
+export const organizations = pgTable(
+  'organizations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    /** The email domain this company signs in with, e.g. "globlexai.com". Used to steer single sign-on; never grants access by itself. */
+    domain: text('domain'),
+    /** When true, password sign-in is refused for this organization and people must use single sign-on. */
+    ssoEnforced: boolean('sso_enforced').notNull().default(false),
+    /** active or suspended. A suspended organization cannot be entered by anyone. */
+    status: text('status').notNull().default('active'),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('ux_organizations_slug').on(sql`lower(${t.slug})`)],
+);
+
+export const teams = pgTable(
+  'teams',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    /** Set for the five teams made from the old departments (finance, sales, operations, people, admin); null for any team added later. */
+    departmentKey: text('department_key'),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('ux_teams_org_name').on(t.organizationId, sql`lower(${t.name})`),
+    uniqueIndex('ux_teams_org_id').on(t.organizationId, t.id),
+    index('ix_teams_org').on(t.organizationId),
+  ],
+);
+
+export const organizationMemberships = pgTable(
+  'organization_memberships',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUsers.id, { onDelete: 'restrict' }),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    /** org_owner, it_admin, billing_admin or employee. */
+    role: text('role').notNull().default('employee'),
+    /** active, suspended or removed. Suspending keeps every record the person created. */
+    status: text('status').notNull().default('active'),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    suspendedBy: uuid('suspended_by'),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('ux_org_memberships_user_org').on(t.userId, t.organizationId),
+    index('ix_org_memberships_org').on(t.organizationId, t.status),
+  ],
+);
+
+export const teamMemberships = pgTable(
+  'team_memberships',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUsers.id, { onDelete: 'restrict' }),
+    /** Repeated here so a membership can never point at a team of a different organization (see the composite key below). */
+    organizationId: uuid('organization_id').notNull(),
+    teamId: uuid('team_id').notNull(),
+    /** team_lead, editor or viewer. */
+    role: text('role').notNull().default('editor'),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('ux_team_memberships_user_team').on(t.userId, t.teamId),
+    index('ix_team_memberships_org_user').on(t.organizationId, t.userId),
+    index('ix_team_memberships_team').on(t.teamId),
+  ],
+);
+
+/** Append-only. The database refuses to change or remove a row (see migration 0027). */
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id').notNull(),
+    /** The person who did it; null for the system (a scheduled job). */
+    actorId: uuid('actor_id'),
+    /** A dotted verb such as member.role_changed, member.suspended, invite.sent, invoice.deleted. */
+    action: text('action').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id'),
+    /** What changed, never a secret, password or token. */
+    metadata: jsonb('metadata').notNull().default(sql`'{}'::jsonb`),
+    ipAddress: text('ip_address'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ix_audit_logs_org_time').on(t.organizationId, t.createdAt), index('ix_audit_logs_target').on(t.organizationId, t.targetType, t.targetId)],
+);

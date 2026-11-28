@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/apiError';
 import { readJson } from '@/lib/http';
@@ -6,7 +7,7 @@ import { deleteTaxReturn, getTaxReturn, updateTaxReturn } from '@/lib/tax/servic
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     return NextResponse.json({ taxReturn: await getTaxReturn((await params).id) });
   } catch (err) {
@@ -14,7 +15,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   }
 }
 
-export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     return NextResponse.json({ taxReturn: await updateTaxReturn((await params).id, await readJson(request)) });
   } catch (err) {
@@ -22,7 +23,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     await deleteTaxReturn((await params).id);
     return NextResponse.json({ ok: true });
@@ -30,3 +31,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'tax', method: 'GET' }, handleGET);
+export const PUT = guarded({ resource: 'tax', method: 'PUT' }, handlePUT);
+export const DELETE = guarded({ resource: 'tax', method: 'DELETE' }, handleDELETE);

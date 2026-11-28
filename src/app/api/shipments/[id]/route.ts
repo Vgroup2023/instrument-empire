@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
@@ -10,7 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** PATCH { milestone } stamps a filing time; { doc, received } ticks a document; { status } closes or cancels. */
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     uuid(id, 'Shipment');
@@ -50,3 +51,5 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return apiErrorResponse(err);
   }
 }
+
+export const PATCH = guarded({ resource: 'shipment', method: 'PATCH' }, handlePATCH);

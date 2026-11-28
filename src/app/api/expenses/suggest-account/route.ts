@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { suggestExpenseAccountsForVendor } from '@/lib/accounting/expenses';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -5,7 +6,7 @@ import { apiErrorResponse } from '@/lib/apiError';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const vendorId = request.nextUrl.searchParams.get('vendorId');
     if (!vendorId) return NextResponse.json({ suggestions: [] });
@@ -15,3 +16,5 @@ export async function GET(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'expense', method: 'GET' }, handleGET);

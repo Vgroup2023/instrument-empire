@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteDraftRun, getRun } from '@/lib/payroll/service';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -5,7 +6,7 @@ import { apiErrorResponse } from '@/lib/apiError';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     return NextResponse.json({ run: await getRun((await params).id) });
   } catch (err) {
@@ -13,7 +14,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     await deleteDraftRun((await params).id);
     return NextResponse.json({ ok: true });
@@ -21,3 +22,6 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'payroll', method: 'GET' }, handleGET);
+export const DELETE = guarded({ resource: 'payroll', method: 'DELETE' }, handleDELETE);

@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteBill, getBill, updateBill, type UpdateBillInput } from '@/lib/accounting/bills';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -6,7 +7,7 @@ import { readJson } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const bill = await getBill(id);
@@ -16,7 +17,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   }
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const body = (await readJson(request)) as unknown as Omit<UpdateBillInput, 'id'>;
@@ -27,7 +28,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     await deleteBill(id);
@@ -36,3 +37,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'bill', method: 'GET' }, handleGET);
+export const PATCH = guarded({ resource: 'bill', method: 'PATCH' }, handlePATCH);
+export const DELETE = guarded({ resource: 'bill', method: 'DELETE' }, handleDELETE);

@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
@@ -9,7 +10,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** Bulk add: one party name per line. */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = (await readJson(request)) as unknown as { names?: string; listName?: string };
     const names = [...new Set((body.names ?? '').split('\n').map((n) => n.trim()).filter(Boolean))];
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
   try {
     const id = new URL(request.url).searchParams.get('id');
     if (!id) return NextResponse.json({ error: 'id is required.' }, { status: 400 });
@@ -33,3 +34,6 @@ export async function DELETE(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = guarded({ resource: 'shipment', method: 'POST' }, handlePOST);
+export const DELETE = guarded({ resource: 'shipment', method: 'DELETE' }, handleDELETE);

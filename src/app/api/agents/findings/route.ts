@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { setFindingStatus } from '@/lib/agents/runner';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -6,7 +7,7 @@ import { readJson } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function PATCH(request: NextRequest) {
+async function handlePATCH(request: NextRequest) {
   try {
     const body = (await readJson(request)) as unknown as { ids?: string[]; status?: string };
     if (!Array.isArray(body.ids) || !['open', 'resolved', 'dismissed'].includes(body.status ?? '')) {
@@ -18,3 +19,5 @@ export async function PATCH(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const PATCH = guarded({ resource: 'agent', method: 'PATCH' }, handlePATCH);

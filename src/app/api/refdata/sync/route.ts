@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { syncHts, syncScreeningList } from '@/lib/refdata/sync';
 import { readOptionalJson } from '@/lib/http';
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 /** Signed-in users refresh the official tariff and screening list. Body: { dataset: "hts" | "csl" | "all" }. */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const b = (await readOptionalJson(request)) as { dataset?: string };
   const want = b.dataset ?? 'all';
   if (!['hts', 'csl', 'all'].includes(want)) return NextResponse.json({ error: 'dataset must be "hts", "csl" or "all".' }, { status: 400 });
@@ -25,3 +26,5 @@ export async function POST(request: NextRequest) {
   }
   return NextResponse.json({ results, errors }, { status: errors.length && !results.length ? 502 : 200 });
 }
+
+export const POST = guarded({ resource: 'shipment', method: 'POST' }, handlePOST);

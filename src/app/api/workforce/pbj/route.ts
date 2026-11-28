@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { parseQuarter, pbjPreview } from '@/lib/workforce/service';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -5,7 +6,7 @@ import { apiErrorResponse } from '@/lib/apiError';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const p = request.nextUrl.searchParams;
     return NextResponse.json({ preview: await pbjPreview(parseQuarter(p.get('fy'), p.get('q'))) });
@@ -13,3 +14,5 @@ export async function GET(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'time', method: 'GET' }, handleGET);

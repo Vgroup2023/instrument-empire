@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/apiError';
 
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 26;
 
 /** Re-checks lines still waiting (for example after you add a rule or an account). Also callable by a scheduler with CRON_SECRET. */
-export async function POST() {
+async function handlePOST() {
   try {
     await releaseOrphans();
     return NextResponse.json({ result: await runBookkeeping({ reconsider: true }) });
@@ -16,3 +17,5 @@ export async function POST() {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = guarded({ resource: 'bookkeeping', method: 'POST' }, handlePOST);

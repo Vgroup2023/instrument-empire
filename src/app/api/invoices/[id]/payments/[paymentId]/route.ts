@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteInvoicePayment } from '@/lib/accounting/invoices';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -5,7 +6,7 @@ import { apiErrorResponse } from '@/lib/apiError';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string; paymentId: string }> }) {
+async function handleDELETE(_request: NextRequest, { params }: { params: Promise<{ id: string; paymentId: string }> }) {
   try {
     const { id, paymentId } = await params;
     await deleteInvoicePayment(id, paymentId);
@@ -14,3 +15,5 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return apiErrorResponse(err);
   }
 }
+
+export const DELETE = guarded({ resource: 'invoice', method: 'DELETE' }, handleDELETE);

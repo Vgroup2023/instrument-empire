@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
@@ -11,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** POST { action: "apply" | "discard" }. Apply fills only what is blank on the shipment and never overwrites. */
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string; docId: string }> }) {
+async function handlePOST(request: NextRequest, { params }: { params: Promise<{ id: string; docId: string }> }) {
   try {
     const { id, docId } = await params;
     const { action } = (await readJson(request)) as unknown as { action?: string };
@@ -70,3 +71,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return apiErrorResponse(err);
   }
 }
+
+export const POST = guarded({ resource: 'shipment', method: 'POST' }, handlePOST);

@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { createTransfer, listTransfers, listTransfersPage, type CreateTransferInput } from '@/lib/accounting/transfers';
 import { parsePaging } from '@/lib/paging';
@@ -7,7 +8,7 @@ import { readJson } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const paging = parsePaging(request.nextUrl.searchParams);
     if (paging) {
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = (await readJson(request)) as unknown as CreateTransferInput;
     const transfer = await createTransfer(body);
@@ -30,3 +31,6 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'transfer', method: 'GET' }, handleGET);
+export const POST = guarded({ resource: 'transfer', method: 'POST' }, handlePOST);

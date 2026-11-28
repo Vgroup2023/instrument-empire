@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { getDb } from '@/db/client';
@@ -23,7 +24,7 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+async function handleGET() {
   try {
     return NextResponse.json({ shipments: await listShipments() });
   } catch (err) {
@@ -31,7 +32,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const b = asRecord(await readJson(request), 'The shipment');
     const reference = text(b.reference, 'File reference', { max: 80 });
@@ -99,3 +100,6 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'shipment', method: 'GET' }, handleGET);
+export const POST = guarded({ resource: 'shipment', method: 'POST' }, handlePOST);

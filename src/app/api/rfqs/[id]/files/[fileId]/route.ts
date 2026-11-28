@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/apiError';
 import { getRfqFile } from '@/lib/quoting/service';
@@ -5,7 +6,7 @@ import { getRfqFile } from '@/lib/quoting/service';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string; fileId: string }> }) {
+async function handleGET(_request: NextRequest, { params }: { params: Promise<{ id: string; fileId: string }> }) {
   try {
     const { id, fileId } = await params;
     const f = await getRfqFile(id, fileId);
@@ -22,3 +23,5 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'rfq', method: 'GET' }, handleGET);

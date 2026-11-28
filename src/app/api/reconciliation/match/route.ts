@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { reconcileStatement } from '@/lib/accounting/reconciliation';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -6,7 +7,7 @@ import { readJson } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = (await readJson(request)) as unknown as { accountId?: string; csvText?: string };
     if (!body.accountId || !body.csvText?.trim()) {
@@ -18,3 +19,5 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = guarded({ resource: 'bookkeeping', method: 'POST' }, handlePOST);

@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
@@ -23,7 +24,7 @@ interface Body {
 }
 
 /** Creates or updates the single warehouse receipt for a shipment. */
-export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const b = (await readJson(request)) as unknown as Body;
@@ -56,3 +57,5 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     return apiErrorResponse(err);
   }
 }
+
+export const PUT = guarded({ resource: 'shipment', method: 'PUT' }, handlePUT);

@@ -30,7 +30,7 @@ async function main() {
   const editor = member({ teams: [{ teamId: T1, role: 'editor', module: 'finance' }, { teamId: T2, role: 'viewer', module: 'sales' }] });
   const lead = member({ teams: [{ teamId: T1, role: 'team_lead', module: 'finance' }] });
   assert.ok(can(viewer, 'invoice:read', { organizationId: A, teamId: T1 }) && !can(viewer, 'invoice:write', { organizationId: A, teamId: T1 }));
-  assert.ok(can(editor, 'invoice:write', { organizationId: A, teamId: T1 }) && !can(editor, 'invoice:delete', { organizationId: A, teamId: T1 }));
+  assert.ok(can(editor, 'invoice:write', { organizationId: A, teamId: T1 }) && can(editor, 'invoice:delete', { organizationId: A, teamId: T1 }) && !can(editor, 'bill:approve', { organizationId: A, teamId: T1 }));
   assert.ok(can(lead, 'invoice:delete', { organizationId: A, teamId: T1 }) && can(lead, 'bill:approve', { organizationId: A, teamId: T1 }));
   // Right team, wrong module: a Finance editor cannot touch CRM, and a Sales viewer cannot write CRM.
   assert.ok(!can(editor, 'crm:read', { organizationId: A, teamId: T1 }), 'team 1 is a finance team');
@@ -80,9 +80,9 @@ async function main() {
   const salesEditor = { user: { id: 'u' } as never, organizationId: A, membership: member({ teams: [{ teamId: T1, role: 'editor', module: 'sales' }] }) };
   assert.equal(decide('off', null, 'crm:write'), 'run');
   assert.equal(decide('enforce', salesEditor, 'crm:write'), 'run');
-  assert.equal(decide('enforce', salesEditor, 'invoice:write'), 'forbidden');
+  assert.equal(decide('enforce', salesEditor, 'payroll:write'), 'forbidden');
   assert.equal(decide('enforce', null, 'crm:read'), 'unauthenticated');
-  assert.equal(decide('shadow', salesEditor, 'invoice:write'), 'run-and-log');
+  assert.equal(decide('shadow', salesEditor, 'payroll:write'), 'run-and-log');
   assert.equal(decide('shadow', null, 'crm:read'), 'run-and-log');
   assert.equal(decide('enforce', { ...salesEditor, organizationId: B }, 'crm:read'), 'forbidden', 'a context for another organization never matches the membership');
   // The wrapper in its default (off) mode is a straight pass-through.

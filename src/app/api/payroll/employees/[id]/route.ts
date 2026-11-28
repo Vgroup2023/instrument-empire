@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getEmployee,
@@ -13,7 +14,7 @@ import { readJson } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const employee = await getEmployee(id);
@@ -24,7 +25,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   }
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const body = (await readJson(request)) as unknown as {
@@ -61,3 +62,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'payroll', method: 'GET' }, handleGET);
+export const PATCH = guarded({ resource: 'payroll', method: 'PATCH' }, handlePATCH);

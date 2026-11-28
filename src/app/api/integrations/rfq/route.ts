@@ -1,3 +1,4 @@
+import { asJob } from '@/lib/tenancy/jobs';
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -20,7 +21,7 @@ function sameSecret(a: string, b: string): boolean {
  *   { customerName, contactEmail?, subject?, rawText?, dueDate?, files?: [{ fileName, contentType, contentBase64 }], parts?: [...] }
  * The RFQ is read, costed and held for estimator review; nothing is sent to anyone. Disabled until INTEGRATION_KEY is set.
  */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const key = process.env.INTEGRATION_KEY;
   const provided = request.headers.get('authorization')?.replace('Bearer ', '') ?? '';
   if (!key || !sameSecret(provided, key)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -31,3 +32,5 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = asJob(handlePOST);

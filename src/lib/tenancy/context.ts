@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import { getDb } from '@/db/client';
 import { organizationMemberships, organizations, teamMemberships, teams } from '@/db/schema';
 import { getCurrentUser, type SessionUser } from '@/lib/auth/current';
+import { runAsSystem } from './scope';
 import { MODULES, type Membership, type ModuleKey, type OrgRole, type TeamRole } from './permissions';
 
 // Who is acting, and in which organization. Always read from the membership tables on each request (never from the
@@ -79,7 +80,9 @@ async function activeOrgFromCookie(): Promise<string | null> {
  * organization. The cookie only says which of their organizations they last chose; it grants nothing, because the
  * membership is looked up again every time.
  */
-export const getTenantContext = cache(async (): Promise<TenantContext | null> => {
+export const getTenantContext = cache((): Promise<TenantContext | null> => runAsSystem(readTenantContext));
+
+async function readTenantContext(): Promise<TenantContext | null> {
   const user = await getCurrentUser();
   if (!user) return null;
   const db = getDb();
@@ -96,7 +99,7 @@ export const getTenantContext = cache(async (): Promise<TenantContext | null> =>
   const membership = await loadMembership(user.id, chosen.id);
   if (!membership || membership.status !== 'active') return null;
   return { user, organizationId: chosen.id, membership };
-});
+}
 
 /**
  * Runs work as one organization: inside a transaction that tells the database who is asking, so row-level security (when

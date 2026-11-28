@@ -1,3 +1,4 @@
+import { asJob } from '@/lib/tenancy/jobs';
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { eq } from 'drizzle-orm';
@@ -22,7 +23,7 @@ function sameSecret(a: string, b: string): boolean {
  * "Authorization: Bearer $INTEGRATION_KEY". Events attach to the shipment with
  * that file reference. Disabled until INTEGRATION_KEY is set.
  */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const key = process.env.INTEGRATION_KEY;
   const provided = request.headers.get('authorization')?.replace('Bearer ', '') ?? '';
   if (!key || !sameSecret(provided, key)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -40,3 +41,5 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = asJob(handlePOST);

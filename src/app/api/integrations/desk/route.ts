@@ -1,3 +1,4 @@
+import { asJob } from '@/lib/tenancy/jobs';
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { handleInbound } from '@/lib/desk/api';
@@ -19,7 +20,7 @@ function sameSecret(a: string, b: string): boolean {
  *   { kind: "message", from, subject?, body }
  *   { kind: "shipment", orderNumber, event: "shipped" | "delivered", carrier?, trackingNo? }
  */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const key = process.env.INTEGRATION_KEY;
   const provided = request.headers.get('authorization')?.replace('Bearer ', '') ?? '';
   if (!key || !sameSecret(provided, key)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -27,3 +28,5 @@ export async function POST(request: NextRequest) {
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'A JSON body is required.' }, { status: 400 });
   return handleInbound(body, 'api');
 }
+
+export const POST = asJob(handlePOST);

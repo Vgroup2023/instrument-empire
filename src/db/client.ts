@@ -1,6 +1,7 @@
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import * as schema from '@/db/schema';
+import { tenantAware } from '@/db/tenantClient';
 
 /**
  * A standard Postgres connection (works with Supabase, Neon, RDS, or any
@@ -40,7 +41,9 @@ function createDb() {
   // DATABASE_SSL=off is only for a throwaway local database (tests, CI) that has no TLS.
   const ssl = process.env.DATABASE_SSL === 'off' ? false : 'require';
   const client = postgres(url, { max: 8, prepare: false, ssl, connect_timeout: 3 });
-  return drizzle(client, { schema });
+  // TENANCY_RLS=on makes every statement carry its organization, so row-level security can refuse anything else. It is
+  // meant for a database role that cannot bypass row-level security; with the default (off) nothing is wrapped.
+  return drizzle(process.env.TENANCY_RLS === 'on' ? tenantAware(client) : client, { schema });
 }
 
 let cached: ReturnType<typeof createDb> | undefined;

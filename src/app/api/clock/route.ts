@@ -1,3 +1,4 @@
+import { asJob } from '@/lib/tenancy/jobs';
 import { NextRequest, NextResponse } from 'next/server';
 import { clock } from '@/lib/workforce/service';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 // Public on purpose: staff clock in from their own phone with a staff ID and PIN, without the office password.
 // It can only clock the person in or out and show their own week. Wrong guesses are slowed down per address here,
 // and per person in the database (five wrong PINs lock that person for 15 minutes).
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const key = `clock:${getClientKey(request)}`;
   try {
     if (isRateLimited(key)) {
@@ -29,3 +30,5 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = asJob(handlePOST);

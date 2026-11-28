@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import { readSessionClaims } from '@/lib/session';
+import { runAsSystem } from '@/lib/tenancy/scope';
 import { countUsers, getUser } from './service';
 import { effectiveDepartments, type DepartmentKey, type Principal, type RoleKey } from './permissions';
 
@@ -29,7 +30,10 @@ export function resetLegacyMemo() {}
  * Who is signed in on this request, read fresh from the database so a disabled account or a changed role takes effect
  * at once. Null means nobody (or a session that no longer counts).
  */
-export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+export const getCurrentUser = cache((): Promise<SessionUser | null> => runAsSystem(readCurrentUser));
+
+// Runs as the system scope: finding out who someone is cannot depend on already knowing their organization.
+async function readCurrentUser(): Promise<SessionUser | null> {
   const claims = await readSessionClaims().catch(() => null);
   if (!claims) return null;
   if (claims.uid) {
@@ -42,7 +46,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   // Before anyone has an account the shared passphrase is the owner; if it was left switched on afterwards it is an admin.
   const role: RoleKey = anyUsers ? 'admin' : 'owner';
   return { id: null, name: 'Office team', email: null, role, departments: [], legacy: true };
-});
+}
 
 export function allowedDepartments(u: Principal): DepartmentKey[] {
   return effectiveDepartments(u);

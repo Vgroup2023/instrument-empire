@@ -1,5 +1,2 @@
 # API routes that do not use guarded(...) yet. Convert a family at a time and delete its lines. Public and sign-in-only
 # routes never need to be listed. The route-guards test fails if this list grows or goes stale.
-src/app/api/team/[id]/link/route.ts
-src/app/api/team/[id]/route.ts
-src/app/api/team/route.ts

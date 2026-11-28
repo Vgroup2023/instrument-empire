@@ -1,6 +1,9 @@
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { getDb } from '@/db/client';
-import { appUserTokens, appUsers } from '@/db/schema';
+import { appUserTokens, appUsers, organizationMemberships, organizations, teamTasks } from '@/db/schema';
+import { audit } from '@/lib/tenancy/audit';
+import { dropMemberships, syncMembership } from '@/lib/tenancy/members';
+import { wouldLeaveNoOwner } from '@/lib/tenancy/permissions';
 import {
   ConflictError, NotFoundError, ValidationError, asRecord, oneOf, text, uuid,
 } from '@/lib/validation';
@@ -29,6 +32,13 @@ const toUser = (r: Row): AppUser => ({
   createdAt: r.createdAt.toISOString(),
 });
 
+/** Who is making a change, in which organization, from where. Used to keep the memberships and the audit trail in step. */
+export interface ChangeContext {
+  organizationId: string;
+  actorId: string | null;
+  ip: string | null;
+}
+
 export const INVITE_DAYS = 7;
 const RESET_HOURS = 24;
 /** After a link is made for someone, another one for them is not made for this long (stops inbox flooding and link churn). */
@@ -39,9 +49,16 @@ export async function countUsers(): Promise<number> {
   return r.n;
 }
 
-export async function listUsers(): Promise<AppUser[]> {
-  const rows = await getDb().select().from(appUsers).orderBy(asc(appUsers.name));
-  return rows.map(toUser);
+/** Everyone with an account, or (given an organization) everyone who belongs to that organization. */
+export async function listUsers(organizationId?: string): Promise<AppUser[]> {
+  const db = getDb();
+  if (!organizationId) return (await db.select().from(appUsers).orderBy(asc(appUsers.name))).map(toUser);
+  const rows = await db
+    .select({ u: appUsers })
+    .from(appUsers)
+    .innerJoin(organizationMemberships, and(eq(organizationMemberships.userId, appUsers.id), eq(organizationMemberships.organizationId, organizationId), sql`${organizationMemberships.status} <> 'removed'`))
+    .orderBy(asc(appUsers.name));
+  return rows.map((r) => toUser(r.u));
 }
 
 export async function getUser(id: string): Promise<AppUser | null> {
@@ -83,6 +100,9 @@ export async function createFirstOwner(input: unknown): Promise<AppUser> {
     const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(appUsers);
     if (n.n > 0) throw new ConflictError('Accounts already exist. Sign in with your own account.');
     const [row] = await tx.insert(appUsers).values({ email, name, passwordHash: hash, role: 'owner', departments: [], status: 'active', lastLoginAt: new Date() }).returning();
+    // The first owner owns the one organization.
+    const [org] = await tx.select({ id: organizations.id }).from(organizations).orderBy(asc(organizations.createdAt)).limit(1);
+    if (org) await syncMembership(tx, org.id, toUser(row), row.id);
     return toUser(row);
   });
 }
@@ -95,72 +115,116 @@ export interface LinkResult {
   expiresAt: string;
 }
 
-async function issueToken(userId: string, kind: 'invite' | 'reset'): Promise<{ token: string; expiresAt: Date }> {
+async function issueToken(userId: string, kind: 'invite' | 'reset', conn?: Pick<ReturnType<typeof getDb>, 'delete' | 'insert'>): Promise<{ token: string; expiresAt: Date }> {
   const { token, hash } = newToken();
   const expiresAt = new Date(Date.now() + (kind === 'invite' ? INVITE_DAYS * 86_400_000 : RESET_HOURS * 3_600_000));
-  const db = getDb();
+  const db = conn ?? getDb();
   // One live link per person: a new one replaces any older unused one.
   await db.delete(appUserTokens).where(and(eq(appUserTokens.userId, userId), isNull(appUserTokens.usedAt)));
   await db.insert(appUserTokens).values({ userId, tokenHash: hash, kind, expiresAt });
   return { token, expiresAt };
 }
 
-/** Adds a person and makes their invitation link. */
-export async function inviteUser(actor: Principal & { name: string }, input: unknown): Promise<LinkResult> {
+/** Adds a person and makes their invitation link. With a context, the organization membership and the audit record are saved in the same transaction. */
+export async function inviteUser(actor: Principal & { name: string }, input: unknown, ctx?: ChangeContext): Promise<LinkResult> {
   const raw = asRecord(input, 'The invitation');
   const email = emailOf(raw.email);
   const name = text(raw.name, 'Name', { max: 120 });
   const role = oneOf(raw.role, 'Role', ROLE_KEYS);
   const departments = departmentsOf(raw.departments, role);
   if (!canManageUser(actor, null, { role, departments })) throw new ConflictError('You can not add someone with that role or in those departments.');
-  const db = getDb();
-  const [clash] = await db.select({ id: appUsers.id }).from(appUsers).where(sql`lower(${appUsers.email}) = ${email}`);
-  if (clash) throw new ConflictError('Someone with that email already has an account.');
-  const [row] = await db.insert(appUsers).values({ email, name, role, departments, status: 'invited', invitedBy: actor.name }).returning();
-  const { token, expiresAt } = await issueToken(row.id, 'invite');
-  return { user: toUser(row), token, kind: 'invite', expiresAt: expiresAt.toISOString() };
+  return getDb().transaction(async (tx) => {
+    const [clash] = await tx.select({ id: appUsers.id }).from(appUsers).where(sql`lower(${appUsers.email}) = ${email}`);
+    if (clash) throw new ConflictError('Someone with that email already has an account.');
+    const [row] = await tx.insert(appUsers).values({ email, name, role, departments, status: 'invited', invitedBy: actor.name }).returning();
+    if (ctx) {
+      await syncMembership(tx, ctx.organizationId, toUser(row), ctx.actorId);
+      await audit(tx, { organizationId: ctx.organizationId, actorId: ctx.actorId, action: 'member.invited', targetType: 'user', targetId: row.id, ipAddress: ctx.ip, metadata: { email, role, departments } });
+    }
+    const { token, expiresAt } = await issueToken(row.id, 'invite', tx);
+    return { user: toUser(row), token, kind: 'invite' as const, expiresAt: expiresAt.toISOString() };
+  });
 }
 
-/** Changes someone's name, role, departments or whether they can sign in. */
-export async function updateUser(actor: Principal & { id?: string | null }, id: string, input: unknown): Promise<AppUser> {
+/**
+ * Changes someone's name, role, departments or whether they can sign in. With a context, the membership change and the audit
+ * record are saved in the same transaction. Turning an account off (suspending it) keeps everything the person created,
+ * signs them out, cancels any unused sign-in link, and can hand their open tasks to someone else (reassignTo).
+ */
+export async function updateUser(actor: Principal & { id?: string | null }, id: string, input: unknown, ctx?: ChangeContext): Promise<AppUser> {
   uuid(id, 'Person');
   const raw = asRecord(input, 'The change');
-  const db = getDb();
-  const [before] = await db.select().from(appUsers).where(eq(appUsers.id, id));
-  if (!before) throw new NotFoundError('That person was not found.');
-  const cur = toUser(before);
-  const role = raw.role === undefined ? cur.role : oneOf(raw.role, 'Role', ROLE_KEYS);
-  const departments = raw.departments === undefined && (role === cur.role) ? cur.departments : departmentsOf(raw.departments ?? cur.departments, role);
-  const status = raw.status === undefined ? cur.status : oneOf(raw.status, 'Status', ['active', 'disabled'] as const);
-  const name = raw.name === undefined ? cur.name : text(raw.name, 'Name', { max: 120 });
-  const touchesAccess = role !== cur.role || status !== cur.status || departments.join() !== cur.departments.join();
-  if (touchesAccess && !canManageUser(actor, { role: cur.role, departments: cur.departments, isSelf: actor.id === id }, { role, departments })) {
-    throw new ConflictError(actor.id === id ? 'You can not change your own role or access.' : 'You can not change that person.');
-  }
-  if (cur.role === 'owner' && (role !== 'owner' || status === 'disabled') && (await activeOwners()) <= 1) throw new ConflictError('There must always be at least one active owner.');
-  if (status === 'active' && !before.passwordHash) throw new ConflictError('They have not accepted their invitation yet.');
-  const patch: Partial<typeof appUsers.$inferInsert> = { name, role, departments, updatedAt: new Date() };
-  if (status !== cur.status) {
-    patch.status = status;
-    // Disabling or changing access signs them out everywhere (within about half a minute).
-    patch.sessionVersion = cur.sessionVersion + 1;
-  } else if (role !== cur.role || departments.join() !== cur.departments.join()) {
-    patch.sessionVersion = cur.sessionVersion + 1;
-  }
-  const [row] = await db.update(appUsers).set(patch).where(eq(appUsers.id, id)).returning();
-  return toUser(row);
+  return getDb().transaction(async (tx) => {
+    const [before] = await tx.select().from(appUsers).where(eq(appUsers.id, id));
+    if (!before) throw new NotFoundError('That person was not found.');
+    const cur = toUser(before);
+    const role = raw.role === undefined ? cur.role : oneOf(raw.role, 'Role', ROLE_KEYS);
+    const departments = raw.departments === undefined && (role === cur.role) ? cur.departments : departmentsOf(raw.departments ?? cur.departments, role);
+    const status = raw.status === undefined ? cur.status : oneOf(raw.status, 'Status', ['active', 'disabled'] as const);
+    const name = raw.name === undefined ? cur.name : text(raw.name, 'Name', { max: 120 });
+    const touchesAccess = role !== cur.role || status !== cur.status || departments.join() !== cur.departments.join();
+    if (touchesAccess && !canManageUser(actor, { role: cur.role, departments: cur.departments, isSelf: actor.id === id }, { role, departments })) {
+      throw new ConflictError(actor.id === id ? 'You can not change your own role or access.' : 'You can not change that person.');
+    }
+    if (cur.role === 'owner' && (role !== 'owner' || status === 'disabled')) {
+      const owners = await tx.select({ id: appUsers.id }).from(appUsers).where(and(eq(appUsers.role, 'owner'), eq(appUsers.status, 'active')));
+      if (wouldLeaveNoOwner(owners.map((o) => ({ userId: o.id, orgRole: 'org_owner' as const, status: 'active' as const })), { userId: id, status: 'suspended' })) throw new ConflictError('There must always be at least one active owner.');
+    }
+    if (status === 'active' && !before.passwordHash) throw new ConflictError('They have not accepted their invitation yet.');
+    const patch: Partial<typeof appUsers.$inferInsert> = { name, role, departments, updatedAt: new Date() };
+    const accessChanged = role !== cur.role || departments.join() !== cur.departments.join();
+    if (status !== cur.status) {
+      patch.status = status;
+      // Disabling or changing access signs them out everywhere (within about half a minute).
+      patch.sessionVersion = cur.sessionVersion + 1;
+    } else if (accessChanged) {
+      patch.sessionVersion = cur.sessionVersion + 1;
+    }
+    const [row] = await tx.update(appUsers).set(patch).where(eq(appUsers.id, id)).returning();
+
+    const suspending = status === 'disabled' && cur.status !== 'disabled';
+    const reactivating = status === 'active' && cur.status === 'disabled';
+    let reassigned = 0;
+    if (suspending) {
+      // A link sent to someone who has been suspended must not still work.
+      await tx.delete(appUserTokens).where(and(eq(appUserTokens.userId, id), isNull(appUserTokens.usedAt)));
+      if (raw.reassignTo !== undefined && raw.reassignTo !== null && raw.reassignTo !== '') {
+        const to = uuid(raw.reassignTo, 'Person to hand the work to');
+        if (to === id) throw new ValidationError('Choose someone else to hand the work to.');
+        const [target] = await tx.select({ id: appUsers.id, status: appUsers.status }).from(appUsers).where(eq(appUsers.id, to));
+        if (!target || target.status !== 'active') throw new ValidationError('The person you chose to take over the work must have an active account.');
+        // Only open items move; finished work and everything the person created stays exactly as it was, under their name.
+        const moved = await tx.update(teamTasks).set({ toUserId: to }).where(and(eq(teamTasks.toUserId, id), eq(teamTasks.status, 'open'))).returning({ id: teamTasks.id });
+        reassigned = moved.length;
+      }
+    }
+    if (ctx) {
+      await syncMembership(tx, ctx.organizationId, toUser(row), ctx.actorId);
+      const base = { organizationId: ctx.organizationId, actorId: ctx.actorId, targetType: 'user', targetId: id, ipAddress: ctx.ip };
+      if (suspending) await audit(tx, { ...base, action: 'member.suspended', metadata: { email: cur.email, reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 300) : undefined, tasksReassigned: reassigned, reassignedTo: raw.reassignTo || undefined } });
+      else if (reactivating) await audit(tx, { ...base, action: 'member.reactivated', metadata: { email: cur.email } });
+      if (accessChanged) await audit(tx, { ...base, action: 'member.role_changed', metadata: { email: cur.email, from: { role: cur.role, departments: cur.departments }, to: { role, departments } } });
+      if (name !== cur.name) await audit(tx, { ...base, action: 'member.renamed', metadata: { from: cur.name, to: name } });
+    }
+    return toUser(row);
+  });
 }
 
 /** Cancels an invitation that was never accepted. */
-export async function removeInvitation(actor: Principal & { id?: string | null }, id: string): Promise<void> {
+export async function removeInvitation(actor: Principal & { id?: string | null }, id: string, ctx?: ChangeContext): Promise<void> {
   uuid(id, 'Person');
-  const db = getDb();
-  const [row] = await db.select().from(appUsers).where(eq(appUsers.id, id));
-  if (!row) throw new NotFoundError('That person was not found.');
-  if (row.status !== 'invited') throw new ConflictError('Only an invitation that has not been accepted can be removed. Disable the account instead.');
-  const cur = toUser(row);
-  if (!canManageUser(actor, { role: cur.role, departments: cur.departments, isSelf: actor.id === id }, { role: cur.role, departments: cur.departments })) throw new ConflictError('You can not remove that invitation.');
-  await db.delete(appUsers).where(eq(appUsers.id, id));
+  await getDb().transaction(async (tx) => {
+    const [row] = await tx.select().from(appUsers).where(eq(appUsers.id, id));
+    if (!row) throw new NotFoundError('That person was not found.');
+    if (row.status !== 'invited') throw new ConflictError('Only an invitation that has not been accepted can be removed. Disable the account instead.');
+    const cur = toUser(row);
+    if (!canManageUser(actor, { role: cur.role, departments: cur.departments, isSelf: actor.id === id }, { role: cur.role, departments: cur.departments })) throw new ConflictError('You can not remove that invitation.');
+    if (ctx) {
+      await dropMemberships(tx, ctx.organizationId, id);
+      await audit(tx, { organizationId: ctx.organizationId, actorId: ctx.actorId, action: 'invite.cancelled', targetType: 'user', targetId: id, ipAddress: ctx.ip, metadata: { email: cur.email } });
+    }
+    await tx.delete(appUsers).where(eq(appUsers.id, id));
+  });
 }
 
 /** A fresh link for someone to set a new password, or to accept an invitation that expired. */

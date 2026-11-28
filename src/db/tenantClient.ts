@@ -17,7 +17,9 @@ async function resolveScope(): Promise<Scope | undefined> {
     const { getTenantContext } = await import('@/lib/tenancy/context');
     const ctx = await runAsSystem(() => getTenantContext());
     if (!ctx) return undefined;
-    return { kind: 'org', organizationId: ctx.organizationId, teamIds: ctx.membership.teams.map((t) => t.teamId), role: ctx.membership.orgRole };
+    // Working inside one chosen team narrows what the database shows to that team (owners still see the whole organization).
+    const teamIds = ctx.activeTeamId ? [ctx.activeTeamId] : ctx.membership.teams.map((t) => t.teamId);
+    return { kind: 'org', organizationId: ctx.organizationId, teamIds, role: ctx.membership.orgRole };
   } catch {
     return undefined; // outside a request (a script, a build): no scope, so nothing is visible
   }

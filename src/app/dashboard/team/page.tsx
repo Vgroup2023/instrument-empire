@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { getCurrentUser } from '@/lib/auth/current';
 import { listUsers } from '@/lib/auth/service';
 import { describeError } from '@/lib/errors';
+import { getTenantContext } from '@/lib/tenancy/context';
 import { TeamClient } from '@/components/team/TeamClient';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,7 @@ export default async function TeamPage() {
   let users: Awaited<ReturnType<typeof listUsers>> | null = null;
   let loadError: unknown = null;
   try {
-    const all = await listUsers();
+    const all = await listUsers((await getTenantContext())?.organizationId);
     users = me.role === 'manager' ? all.filter((u) => u.departments.some((d) => me.departments.includes(d))) : all;
   } catch (err) {
     loadError = err;

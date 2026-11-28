@@ -59,6 +59,8 @@ for (const r of routes) {
   for (const m of r.source.matchAll(/guarded\(\{ (resource|permission): '([\w:]+)', method: '(\w+)'/g)) {
     const spec = (m[1] === 'resource' ? { resource: m[2], method: m[3] } : { permission: m[2], method: m[3] }) as never;
     for (const p of principals) {
+      // Only owners and admins can have no department; every other account must have at least one.
+      if (p.role !== 'owner' && p.role !== 'admin' && p.departments.length === 0) continue;
       const old = canAccess(p, r.urlPath.replace(/\[(\w+)\]/g, '1'), m[3]);
       const now = can(membershipFor(p), permissionFor(spec), { organizationId: 'o' });
       if (old !== now) differences.push(`${m[3]} ${r.urlPath} as ${p.role}[${p.departments.join(',')}]: old ${old}, can() ${now}`);

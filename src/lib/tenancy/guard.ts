@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getTenantContext, type TenantContext } from './context';
 import { can, type Permission, type Resource } from './permissions';
+import { audit, clientIp } from './audit';
+import { getDb } from '@/db/client';
 
 // Wraps a route handler so access is decided by can(), not by a role name or a URL prefix. Three modes, set by the
 // TENANCY_MODE environment variable:
@@ -52,6 +54,15 @@ export function guarded<A extends unknown[]>(spec: GuardSpec, handler: (...args:
     if (verdict === 'unauthenticated') return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
     if (verdict === 'forbidden') return NextResponse.json({ error: 'Your account does not have access to this.' }, { status: 403 });
     if (verdict === 'run-and-log') console.warn(JSON.stringify({ tenancy: 'shadow-mismatch', permission, user: ctx?.user.id ?? null, organization: ctx?.organizationId ?? null, orgRole: ctx?.membership.orgRole ?? null }));
-    return handler(...args);
+    const response = await handler(...args);
+    // Every successful deletion is recorded: who, in which organization, which record type and address. This is a
+    // request-level record written right after the change (the member routes write theirs inside the change itself).
+    if (spec.method === 'DELETE' && 'resource' in spec && response.ok && ctx) {
+      const request = args[0] as Request | undefined;
+      const path = request?.url ? new URL(request.url).pathname : undefined;
+      const target = path?.split('/').filter(Boolean).pop();
+      await audit(getDb(), { organizationId: ctx.organizationId, actorId: ctx.user.id, action: `${spec.resource}.deleted`, targetType: spec.resource, targetId: target ?? null, ipAddress: request?.headers ? clientIp(request.headers) : null, metadata: { path } }).catch((err) => console.warn(JSON.stringify({ tenancy: 'audit-error', error: err instanceof Error ? err.message : String(err) })));
+    }
+    return response;
   };
 }

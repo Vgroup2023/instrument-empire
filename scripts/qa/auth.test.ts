@@ -147,9 +147,11 @@ async function main() {
   // ---- database flow ----
   const svc = await import('../../src/lib/auth/service');
   const { getDb } = await import('../../src/db/client');
-  const { appUsers, appUserTokens } = await import('../../src/db/schema');
+  const { appUsers, appUserTokens, organizationMemberships, teamMemberships } = await import('../../src/db/schema');
   const db = getDb();
   await db.delete(appUserTokens);
+  await db.delete(teamMemberships);
+  await db.delete(organizationMemberships);
   await db.delete(appUsers);
 
   assert.equal(await svc.countUsers(), 0);
@@ -235,6 +237,11 @@ async function main() {
   await backdate(fiona.id);
   assert.equal(await svc.startPasswordReset('fiona@example.com'), null, 'a disabled account can not be reset into');
   await svc.updateUser(ownerActor, fiona.id, { status: 'active' });
+  // Suspending cancels any unused link, so one sent before the suspension does not come back to life afterwards.
+  assert.equal(await svc.peekToken(self2!.token), null, 'a link made before the suspension is gone');
+  await backdate(fiona.id);
+  const afterBack = await svc.startPasswordReset('fiona@example.com');
+  assert.ok(afterBack, 'a new one can be made once the account is back');
   // someone who never finished setting up gets a fresh invitation instead
   const newbie = await svc.inviteUser(ownerActor, { name: 'Nina Newbie', email: 'nina@example.com', role: 'viewer', departments: ['finance'] });
   await backdate(newbie.user.id);
@@ -243,11 +250,11 @@ async function main() {
   assert.equal(await svc.peekToken(newbie.token), null, 'which replaces the one that was lost');
   // using the link: new password works, the old one and every old session stop working, the link is spent
   const beforeReset = await svc.getUser(fiona.id);
-  const doneReset = await svc.acceptToken(self2!.token, 'copper lantern field 88 sage');
+  const doneReset = await svc.acceptToken(afterBack!.token, 'copper lantern field 88 sage');
   assert.ok(doneReset.sessionVersion > beforeReset!.sessionVersion, 'resetting signs the account out everywhere else');
   assert.equal(await svc.authenticate('fiona@example.com', 'quiet harbor moon 66 fern'), null, 'the old password no longer works');
   assert.equal((await svc.authenticate('fiona@example.com', 'copper lantern field 88 sage'))?.id, fiona.id, 'the new one does');
-  await assert.rejects(() => svc.acceptToken(self2!.token, 'copper lantern field 99 sage'), /expired|already/i);
+  await assert.rejects(() => svc.acceptToken(afterBack!.token, 'copper lantern field 99 sage'), /expired|already/i);
   // the link only ever lets someone set a password that passes the rules
   const self3 = await (async () => { await backdate(fiona.id); return svc.startPasswordReset('fiona@example.com'); })();
   await assert.rejects(() => svc.acceptToken(self3!.token, 'short'), /at least|characters/i);
@@ -277,6 +284,8 @@ async function main() {
   assert.equal((await svc.signInWithSso('omar@example.com'))?.id, omar.id);
 
   await db.delete(appUserTokens);
+  await db.delete(teamMemberships);
+  await db.delete(organizationMemberships);
   await db.delete(appUsers);
   console.log('auth: ok');
   process.exit(0);

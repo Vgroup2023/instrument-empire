@@ -71,8 +71,11 @@ const orgBaseline: Record<OrgRole, ReadonlySet<string>> = {
     'setting:read', 'setting:write',
   ]),
   billing_admin: new Set<string>(['billing:manage', 'billing:read', 'member:read', 'audit:read', ...RESOURCES.finance.flatMap((r) => [`${r}:read`])]),
-  employee: new Set<string>(['member:read']),
+  employee: new Set<string>(),
 };
+
+/** What a team lead may do for the people in the teams they lead (the old "department manager"). */
+const LEAD_MEMBER_PERMISSIONS = new Set<string>(['member:read', 'member:invite', 'member:role_change', 'member:suspend', 'member:remove']);
 
 const teamGrants: Record<TeamRole, readonly Action[]> = {
   viewer: ['read'],
@@ -91,6 +94,7 @@ export function can(m: Membership | null | undefined, permission: Permission, sc
   const base = orgBaseline[m.orgRole];
   if (base.has('*') || base.has(permission)) return true;
 
+  if (LEAD_MEMBER_PERMISSIONS.has(permission)) return m.teams.some((t) => t.role === 'team_lead' && (scope.teamId == null || t.teamId === scope.teamId));
   const [resource, action] = permission.split(':') as [string, Action];
   const mods = modulesOf.get(resource);
   if (!mods) return false; // organization-level capabilities are only ever granted by the baseline above

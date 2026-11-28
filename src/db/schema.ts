@@ -54,6 +54,8 @@ const timestamps = {
 // Chart of accounts — every other table posts money against a row here.
 // ---------------------------------------------------------------------------
 export const accounts = pgTable('accounts', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   accountType: text('account_type').notNull(),
@@ -68,6 +70,8 @@ export const accounts = pgTable('accounts', {
 // Customers / Vendors
 // ---------------------------------------------------------------------------
 export const customers = pgTable('customers', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   displayName: text('display_name').notNull(),
   companyName: text('company_name'),
@@ -79,6 +83,8 @@ export const customers = pgTable('customers', {
 });
 
 export const vendors = pgTable('vendors', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   displayName: text('display_name').notNull(),
   companyName: text('company_name'),
@@ -93,6 +99,8 @@ export const vendors = pgTable('vendors', {
 // Products & services
 // ---------------------------------------------------------------------------
 export const products = pgTable('products', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   description: text('description'),
@@ -108,6 +116,8 @@ export const products = pgTable('products', {
 // Invoices (Accounts Receivable)
 // ---------------------------------------------------------------------------
 export const invoices = pgTable('invoices', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   docNumber: text('doc_number'),
   customerId: uuid('customer_id')
@@ -137,6 +147,8 @@ export const invoices = pgTable('invoices', {
 });
 
 export const invoiceLines = pgTable('invoice_lines', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   invoiceId: uuid('invoice_id')
     .notNull()
@@ -151,6 +163,8 @@ export const invoiceLines = pgTable('invoice_lines', {
 
 /** A payment received against an invoice — QuickBooks tracked this for us; standalone, this app must. */
 export const invoicePayments = pgTable('invoice_payments', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   invoiceId: uuid('invoice_id')
     .notNull()
@@ -168,6 +182,8 @@ export const invoicePayments = pgTable('invoice_payments', {
 // Estimates
 // ---------------------------------------------------------------------------
 export const estimates = pgTable('estimates', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   docNumber: text('doc_number'),
   customerId: uuid('customer_id')
@@ -181,6 +197,8 @@ export const estimates = pgTable('estimates', {
 });
 
 export const estimateLines = pgTable('estimate_lines', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   estimateId: uuid('estimate_id')
     .notNull()
@@ -197,6 +215,8 @@ export const estimateLines = pgTable('estimate_lines', {
 // Bills (Accounts Payable)
 // ---------------------------------------------------------------------------
 export const bills = pgTable('bills', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   docNumber: text('doc_number'),
   vendorId: uuid('vendor_id')
@@ -215,6 +235,8 @@ export const bills = pgTable('bills', {
 });
 
 export const billLines = pgTable('bill_lines', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   billId: uuid('bill_id')
     .notNull()
@@ -228,6 +250,8 @@ export const billLines = pgTable('bill_lines', {
 });
 
 export const billPayments = pgTable('bill_payments', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   billId: uuid('bill_id')
     .notNull()
@@ -249,6 +273,8 @@ export const billPayments = pgTable('bill_payments', {
 // Journal entries — manual double-entry postings.
 // ---------------------------------------------------------------------------
 export const journalEntries = pgTable('journal_entries', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   txnDate: date('txn_date').notNull(),
   privateNote: text('private_note'),
@@ -256,6 +282,8 @@ export const journalEntries = pgTable('journal_entries', {
 });
 
 export const journalLines = pgTable('journal_lines', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   journalEntryId: uuid('journal_entry_id')
     .notNull()
@@ -273,6 +301,8 @@ export const journalLines = pgTable('journal_lines', {
 // Expenses (Purchases) — paid immediately, as opposed to a Bill.
 // ---------------------------------------------------------------------------
 export const expenses = pgTable('expenses', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   docNumber: text('doc_number'),
   txnDate: date('txn_date').notNull(),
@@ -285,6 +315,8 @@ export const expenses = pgTable('expenses', {
 });
 
 export const expenseLines = pgTable('expense_lines', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   expenseId: uuid('expense_id')
     .notNull()
@@ -301,6 +333,8 @@ export const expenseLines = pgTable('expense_lines', {
 // Transfers — moving money between two of the company's own accounts.
 // ---------------------------------------------------------------------------
 export const transfers = pgTable('transfers', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   txnDate: date('txn_date').notNull(),
   fromAccountId: uuid('from_account_id')
@@ -321,6 +355,8 @@ export const transfers = pgTable('transfers', {
 export const payrollEmployees = pgTable(
   'payroll_employees',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('people')`),
   id: uuid('id').primaryKey().defaultRandom(),
   displayName: text('display_name').notNull(),
   email: text('email'),
@@ -347,6 +383,8 @@ export const payrollEmployees = pgTable(
 // Payment links — this app's own record of a link offered to a customer.
 // ---------------------------------------------------------------------------
 export const paymentLinks = pgTable('payment_links', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   customerId: uuid('customer_id')
     .notNull()
@@ -365,6 +403,8 @@ export const paymentLinks = pgTable('payment_links', {
 // Recurring invoice/estimate schedules.
 // ---------------------------------------------------------------------------
 export const recurringTemplates = pgTable('recurring_templates', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   docType: recurringDocTypeEnum('doc_type').notNull(),
   customerId: uuid('customer_id')
@@ -394,6 +434,8 @@ export const recurringTemplates = pgTable('recurring_templates', {
 // not large media files — see the file-size cap in src/lib/accounting/documents.ts.
 // ---------------------------------------------------------------------------
 export const documents = pgTable('documents', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   entityType: documentEntityTypeEnum('entity_type').notNull(),
   // Null means a general document for this entity type, not tied to one record —
@@ -414,6 +456,8 @@ export const documents = pgTable('documents', {
 // value for reviewing what happened to the ledger before period close.
 // ---------------------------------------------------------------------------
 export const auditLog = pgTable('audit_log', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   entityType: auditLogEntityTypeEnum('entity_type').notNull(),
   entityId: uuid('entity_id').notNull(),
@@ -431,6 +475,8 @@ export const shipmentStatusEnum = pgEnum('shipment_status', ['open', 'completed'
 export const agentFindingStatusEnum = pgEnum('agent_finding_status', ['open', 'resolved', 'dismissed']);
 
 export const shipments = pgTable('shipments', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   reference: text('reference').notNull(),
   customerId: uuid('customer_id').references(() => customers.id),
@@ -459,6 +505,8 @@ export const shipments = pgTable('shipments', {
 });
 
 export const shipmentLines = pgTable('shipment_lines', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   shipmentId: uuid('shipment_id')
     .notNull()
@@ -478,6 +526,8 @@ export const shipmentLines = pgTable('shipment_lines', {
 // Timeline of what happened to a shipment, entered by staff or pushed in by a
 // carrier / TMS / WMS through /api/integrations/events.
 export const shipmentEvents = pgTable('shipment_events', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   shipmentId: uuid('shipment_id')
     .notNull()
@@ -493,6 +543,8 @@ export const shipmentEvents = pgTable('shipment_events', {
 // Warehouse receipt for a shipment: what was expected, what arrived, where it
 // sits, and the storage terms used to bill after the free days.
 export const warehouseReceipts = pgTable('warehouse_receipts', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   shipmentId: uuid('shipment_id')
     .notNull()
@@ -511,6 +563,8 @@ export const warehouseReceipts = pgTable('warehouse_receipts', {
 });
 
 export const restrictedParties = pgTable('restricted_parties', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   listName: text('list_name').notNull().default('Internal'),
@@ -518,6 +572,8 @@ export const restrictedParties = pgTable('restricted_parties', {
 });
 
 export const agentFindings = pgTable('agent_findings', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   agent: text('agent').notNull(),
   severity: text('severity').notNull(),
@@ -535,6 +591,8 @@ export const agentFindings = pgTable('agent_findings', {
 });
 
 export const agentRuns = pgTable('agent_runs', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   agent: text('agent').notNull(),
   startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
@@ -569,6 +627,8 @@ export const serviceMessageStatusEnum = pgEnum('service_message_status', [
 ]);
 
 export const orders = pgTable('orders', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   orderNumber: text('order_number').notNull().unique(),
   channel: text('channel').notNull().default('manual'),
@@ -598,6 +658,8 @@ export const orders = pgTable('orders', {
 });
 
 export const orderLines = pgTable('order_lines', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   orderId: uuid('order_id')
     .notNull()
@@ -612,6 +674,8 @@ export const orderLines = pgTable('order_lines', {
 });
 
 export const serviceMessages = pgTable('service_messages', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
   fromEmail: text('from_email').notNull(),
@@ -629,6 +693,8 @@ export const serviceMessages = pgTable('service_messages', {
 });
 
 export const orderEvents = pgTable('order_events', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   orderId: uuid('order_id').references(() => orders.id, { onDelete: 'cascade' }),
   messageId: uuid('message_id').references(() => serviceMessages.id, { onDelete: 'cascade' }),
@@ -675,6 +741,8 @@ export const screeningEntries = pgTable('screening_entries', {
 
 // Documents read by DocuPilot. The file itself is not kept, only what was read from it.
 export const shipmentDocuments = pgTable('shipment_documents', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
   shipmentId: uuid('shipment_id')
     .notNull()
@@ -701,6 +769,8 @@ export const rfqStatusEnum = pgEnum('rfq_status', [
 
 // One row: the shop's pricing policy.
 export const quoteSettings = pgTable('quote_settings', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
   id: integer('id').primaryKey().default(1),
   targetMarginPct: numeric('target_margin_pct', { precision: 6, scale: 2 }).notNull().default('28'),
   overheadPct: numeric('overhead_pct', { precision: 6, scale: 2 }).notNull().default('12'),
@@ -716,6 +786,8 @@ export const quoteSettings = pgTable('quote_settings', {
 });
 
 export const materialPrices = pgTable('material_prices', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
   id: uuid('id').primaryKey().defaultRandom(),
   material: text('material').notNull(),
   vendor: text('vendor').notNull(),
@@ -728,6 +800,8 @@ export const materialPrices = pgTable('material_prices', {
 
 // How the shop routes work: what an operation costs in setup and run time.
 export const routingRules = pgTable('routing_rules', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
   id: uuid('id').primaryKey().defaultRandom(),
   operation: text('operation').notNull(),
   keywords: jsonb('keywords').$type<string[]>().notNull().default([]),
@@ -740,6 +814,8 @@ export const routingRules = pgTable('routing_rules', {
 
 // Job history the quoting engine learns from.
 export const priorJobs = pgTable('prior_jobs', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
   id: uuid('id').primaryKey().defaultRandom(),
   partNumber: text('part_number'),
   description: text('description').notNull(),
@@ -755,6 +831,8 @@ export const priorJobs = pgTable('prior_jobs', {
 });
 
 export const rfqs = pgTable('rfqs', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
   id: uuid('id').primaryKey().defaultRandom(),
   rfqNumber: text('rfq_number').notNull(),
   customerId: uuid('customer_id').references(() => customers.id),
@@ -779,6 +857,8 @@ export const rfqs = pgTable('rfqs', {
 });
 
 export const rfqFiles = pgTable('rfq_files', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
   id: uuid('id').primaryKey().defaultRandom(),
   rfqId: uuid('rfq_id')
     .notNull()
@@ -792,6 +872,8 @@ export const rfqFiles = pgTable('rfq_files', {
 });
 
 export const rfqParts = pgTable('rfq_parts', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
   id: uuid('id').primaryKey().defaultRandom(),
   rfqId: uuid('rfq_id')
     .notNull()
@@ -822,6 +904,8 @@ export const bankTxnStatusEnum = pgEnum('bank_txn_status', ['new', 'matched', 'r
 export const bankTransactions = pgTable(
   'bank_transactions',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
     id: uuid('id').primaryKey().defaultRandom(),
     accountId: uuid('account_id')
       .notNull()
@@ -853,6 +937,8 @@ export const bankTransactions = pgTable(
 );
 
 export const bookkeepingRules = pgTable('bookkeeping_rules', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   // Matched against the cleaned-up description, case-insensitively.
   pattern: text('pattern').notNull(),
@@ -877,6 +963,8 @@ export const taxReturnStatusEnum = pgEnum('tax_return_status', ['draft', 'ready'
 export const taxReturns = pgTable(
   'tax_returns',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
     id: uuid('id').primaryKey().defaultRandom(),
     country: taxCountryEnum('country').notNull(),
     taxYear: integer('tax_year').notNull(),
@@ -900,6 +988,8 @@ export const fileStatusEnum = pgEnum('file_status', ['pending', 'ready']);
 export const files = pgTable(
   'files',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
     id: uuid('id').primaryKey().defaultRandom(),
     name: text('name').notNull(),
     contentType: text('content_type').notNull(),
@@ -925,6 +1015,8 @@ export const files = pgTable(
 export const timeEntries = pgTable(
   'time_entries',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('people')`),
     id: uuid('id').primaryKey().defaultRandom(),
     employeeId: uuid('employee_id')
       .notNull()
@@ -953,6 +1045,8 @@ export const timeEntries = pgTable(
 export const shifts = pgTable(
   'shifts',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('people')`),
     id: uuid('id').primaryKey().defaultRandom(),
     /** Null is an open shift nobody has taken yet. */
     employeeId: uuid('employee_id').references(() => payrollEmployees.id),
@@ -971,6 +1065,8 @@ export const shifts = pgTable(
 export const timeOffRequests = pgTable(
   'time_off_requests',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('people')`),
     id: uuid('id').primaryKey().defaultRandom(),
     employeeId: uuid('employee_id')
       .notNull()
@@ -989,6 +1085,8 @@ export const timeOffRequests = pgTable(
 
 /** One row (id 1): the facility details the Payroll Based Journal file needs, and the meal break rule. */
 export const workforceSettings = pgTable('workforce_settings', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('people')`),
   id: integer('id').primaryKey().default(1),
   /** CMS certification number (CCN), used as facilityId in the PBJ file. */
   facilityId: text('facility_id'),
@@ -1007,6 +1105,8 @@ export const workforceSettings = pgTable('workforce_settings', {
 // entry (wages and employer taxes in; net pay, tax liabilities and deductions out).
 // ---------------------------------------------------------------------------
 export const payrollProfiles = pgTable('payroll_profiles', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('people')`),
   employeeId: uuid('employee_id')
     .primaryKey()
     .references(() => payrollEmployees.id),
@@ -1032,6 +1132,8 @@ export const payrollProfiles = pgTable('payroll_profiles', {
 
 /** One row (id 1): which accounts payroll posts to, and the employer's state unemployment rate. */
 export const payrollSettings = pgTable('payroll_settings', {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('people')`),
   id: integer('id').primaryKey().default(1),
   frequency: text('frequency').notNull().default('biweekly'),
   wagesAccountId: uuid('wages_account_id').references(() => accounts.id),
@@ -1048,6 +1150,8 @@ export const payrollSettings = pgTable('payroll_settings', {
 export const payRuns = pgTable(
   'pay_runs',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('people')`),
     id: uuid('id').primaryKey().defaultRandom(),
     periodStart: date('period_start').notNull(),
     periodEnd: date('period_end').notNull(),
@@ -1067,6 +1171,8 @@ export const payRuns = pgTable(
 export const payRunItems = pgTable(
   'pay_run_items',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('people')`),
     id: uuid('id').primaryKey().defaultRandom(),
     runId: uuid('run_id')
       .notNull()
@@ -1109,6 +1215,8 @@ export const payRunItems = pgTable(
 export const crmContacts = pgTable(
   'crm_contacts',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
     id: uuid('id').primaryKey().defaultRandom(),
     name: text('name').notNull(),
     company: text('company'),
@@ -1141,6 +1249,8 @@ export const crmContacts = pgTable(
 export const crmDeals = pgTable(
   'crm_deals',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
     id: uuid('id').primaryKey().defaultRandom(),
     title: text('title').notNull(),
     contactId: uuid('contact_id').references(() => crmContacts.id, { onDelete: 'set null' }),
@@ -1168,6 +1278,8 @@ export const crmDeals = pgTable(
 export const crmActivities = pgTable(
   'crm_activities',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
     id: uuid('id').primaryKey().defaultRandom(),
     dealId: uuid('deal_id').references(() => crmDeals.id, { onDelete: 'cascade' }),
     contactId: uuid('contact_id').references(() => crmContacts.id, { onDelete: 'cascade' }),
@@ -1208,6 +1320,8 @@ export const crmActivities = pgTable(
 export const crmDrafts = pgTable(
   'crm_drafts',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
     id: uuid('id').primaryKey().defaultRandom(),
     contactId: uuid('contact_id')
       .notNull()
@@ -1232,6 +1346,8 @@ export const crmDrafts = pgTable(
 export const crmReports = pgTable(
   'crm_reports',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
     id: uuid('id').primaryKey().defaultRandom(),
     /** daily or weekly. */
     kind: text('kind').notNull(),
@@ -1250,6 +1366,8 @@ export const crmReports = pgTable(
 export const crmTargets = pgTable(
   'crm_targets',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
     id: uuid('id').primaryKey().defaultRandom(),
     /** The month, as YYYY-MM. */
     period: text('period').notNull(),
@@ -1269,6 +1387,8 @@ export const crmTargets = pgTable(
 export const crmAlerts = pgTable(
   'crm_alerts',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id').default(sql`default_team_id('sales')`),
     id: uuid('id').primaryKey().defaultRandom(),
     dedupeKey: text('dedupe_key').notNull(),
     /** complaint, hot_lead, meeting_request, stalled_deal, overdue_invoice or test. */
@@ -1343,6 +1463,8 @@ export const appUserTokens = pgTable(
 export const teamTasks = pgTable(
   'team_tasks',
   {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
     id: uuid('id').primaryKey().defaultRandom(),
     title: text('title').notNull(),
     detail: text('detail'),

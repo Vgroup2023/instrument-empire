@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { completedDeals } from '@/lib/crm/service';
 import { wonDealsCsv } from '@/lib/crm/model';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
  * Completed (won) deals, one row per line item. `?business=` narrows to one business (or `none` for untagged), and
  * `?format=csv` returns a spreadsheet file to download instead of JSON.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const params = request.nextUrl.searchParams;
     const business = params.get('business');
@@ -31,3 +32,5 @@ export async function GET(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'crm', method: 'GET' }, handleGET);

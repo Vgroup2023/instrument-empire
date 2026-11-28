@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
@@ -12,7 +13,7 @@ const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
 /** A calendar file (.ics) for a scheduled meeting or task, to add to Google, Outlook or Apple Calendar. */
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     uuid(id, 'Meeting');
@@ -35,3 +36,5 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'crm', method: 'GET' }, handleGET);

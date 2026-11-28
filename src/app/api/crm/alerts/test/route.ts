@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/apiError';
 import { channelsReady, deliverPending, enqueueAlert } from '@/lib/crm/alerts';
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 26;
 
 /** Sends a test alert to every channel that is set up, so the settings can be checked without waiting for a real event. */
-export async function POST() {
+async function handlePOST() {
   try {
     const ready = channelsReady();
     if (!ready.email && !ready.sms && !ready.teams) {
@@ -23,3 +24,5 @@ export async function POST() {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = guarded({ resource: 'crm', method: 'POST' }, handlePOST);

@@ -2,8 +2,11 @@
 // Run: npx tsx scripts/qa/tenancy.test.ts   (the database half needs DATABASE_URL pointing at a migrated database)
 import assert from 'node:assert/strict';
 import postgres from 'postgres';
+import { sql as sqlTag } from 'drizzle-orm';
 import { can, visibleModules, wouldLeaveNoOwner, type Membership } from '../../src/lib/tenancy/permissions';
 import { clientIp, redact } from '../../src/lib/tenancy/audit';
+import { buildMembership, loadMembership, withTenant } from '../../src/lib/tenancy/context';
+import { actionFor, decide, guarded, permissionFor, tenancyMode } from '../../src/lib/tenancy/guard';
 import { GLOBAL_TABLES, TENANT_TABLES } from '../../src/lib/tenancy/tables';
 
 const A = '11111111-1111-1111-1111-111111111111', B = '22222222-2222-2222-2222-222222222222';
@@ -67,6 +70,28 @@ async function main() {
   assert.equal(clientIp(new Headers({ 'x-forwarded-for': '198.51.100.4, 10.0.0.1' })), '198.51.100.4');
   assert.equal(clientIp(new Headers()), null);
 
+  // ---- route guard decisions ----
+  assert.equal(tenancyMode({} as NodeJS.ProcessEnv), 'off');
+  assert.equal(tenancyMode({ TENANCY_MODE: 'enforce' } as unknown as NodeJS.ProcessEnv), 'enforce');
+  assert.equal(tenancyMode({ TENANCY_MODE: 'bogus' } as unknown as NodeJS.ProcessEnv), 'off');
+  assert.equal(actionFor('GET'), 'read'); assert.equal(actionFor('PATCH'), 'write'); assert.equal(actionFor('DELETE'), 'delete');
+  assert.equal(permissionFor({ resource: 'crm', method: 'POST' }), 'crm:write');
+  assert.equal(permissionFor({ resource: 'bill', method: 'POST', action: 'approve' }), 'bill:approve');
+  const salesEditor = { user: { id: 'u' } as never, organizationId: A, membership: member({ teams: [{ teamId: T1, role: 'editor', module: 'sales' }] }) };
+  assert.equal(decide('off', null, 'crm:write'), 'run');
+  assert.equal(decide('enforce', salesEditor, 'crm:write'), 'run');
+  assert.equal(decide('enforce', salesEditor, 'invoice:write'), 'forbidden');
+  assert.equal(decide('enforce', null, 'crm:read'), 'unauthenticated');
+  assert.equal(decide('shadow', salesEditor, 'invoice:write'), 'run-and-log');
+  assert.equal(decide('shadow', null, 'crm:read'), 'run-and-log');
+  assert.equal(decide('enforce', { ...salesEditor, organizationId: B }, 'crm:read'), 'forbidden', 'a context for another organization never matches the membership');
+  // The wrapper in its default (off) mode is a straight pass-through.
+  const calls: string[] = [];
+  const wrapped = guarded({ resource: 'crm', method: 'GET' }, async (x: string) => { calls.push(x); return new Response('ok'); });
+  assert.equal(await (await wrapped('a')).text(), 'ok'); assert.deepEqual(calls, ['a']);
+  const built = buildMembership({ userId: 'u', organizationId: A, role: 'employee', status: 'active' }, [{ teamId: T1, role: 'editor', departmentKey: 'sales' }, { teamId: T2, role: 'viewer', departmentKey: null }]);
+  assert.deepEqual(built.teams, [{ teamId: T1, role: 'editor', module: 'sales' }, { teamId: T2, role: 'viewer', module: null }]);
+
   if (!process.env.DATABASE_URL) { console.log('tenancy: ok (rules only; set DATABASE_URL to run the database checks too)'); return; }
 
   // ---- database ----
@@ -127,10 +152,49 @@ async function main() {
       await tx`rollback to savepoint s5`;
       throw ROLLBACK;
     }).catch((e) => { if (e !== ROLLBACK) throw e; });
+    // ---- membership lookup and tenant settings against the real database ----
+    const stamp = Date.now();
+    const [orgA] = await sql`select id from organizations where slug = 'globlexai'`;
+    const [orgB] = await sql`insert into organizations (name, slug) values ('Org B test', ${'bt-' + stamp}) returning id`;
+    const [teamB] = await sql`insert into teams (organization_id, name, department_key) values (${orgB.id}, 'Sales B', 'sales') returning id`;
+    const [uA] = await sql`insert into app_users (email, name, status) values (${`a${stamp}@example.com`}, 'A', 'active') returning id`;
+    const [uB] = await sql`insert into app_users (email, name, status) values (${`b${stamp}@example.com`}, 'B', 'active') returning id`;
+    try {
+      const [teamA] = await sql`select id from teams where organization_id = ${orgA.id} and department_key = 'sales'`;
+      await sql`insert into organization_memberships (user_id, organization_id, role) values (${uA.id}, ${orgA.id}, 'employee'), (${uB.id}, ${orgB.id}, 'employee')`;
+      await sql`insert into team_memberships (user_id, organization_id, team_id, role) values (${uA.id}, ${orgA.id}, ${teamA.id}, 'editor'), (${uB.id}, ${orgB.id}, ${teamB.id}, 'editor')`;
+      const mA = await loadMembership(uA.id, orgA.id);
+      assert.ok(mA && mA.status === 'active' && mA.teams.length === 1 && mA.teams[0].module === 'sales');
+      assert.ok(can(mA, 'crm:write', { organizationId: orgA.id, teamId: teamA.id }));
+      // Organization A's person has no standing in organization B, and the reverse.
+      assert.equal(await loadMembership(uA.id, orgB.id), null);
+      assert.equal(await loadMembership(uB.id, orgA.id), null);
+      const mB = await loadMembership(uB.id, orgB.id);
+      assert.ok(mB && !can(mB, 'crm:read', { organizationId: orgA.id }) && !can(mA, 'crm:read', { organizationId: orgB.id }));
+      assert.ok(!can(mA, 'crm:read', { organizationId: orgA.id, teamId: teamB.id }), 'another organization team id is never one of their teams');
+      // Suspending a membership takes effect on the next lookup.
+      await sql`update organization_memberships set status = 'suspended' where user_id = ${uA.id}`;
+      assert.ok(!can(await loadMembership(uA.id, orgA.id), 'crm:read', { organizationId: orgA.id }));
+      // A suspended organization cannot be entered.
+      await sql`update organization_memberships set status = 'active' where user_id = ${uB.id}`;
+      await sql`update organizations set status = 'suspended' where id = ${orgB.id}`;
+      assert.ok(!can(await loadMembership(uB.id, orgB.id), 'crm:read', { organizationId: orgB.id }));
+      // withTenant sets the organization for one transaction only.
+      const seen = await withTenant({ organizationId: orgA.id, membership: mA! }, async (tx) => ((await tx.execute(sqlTag`select current_setting('app.org_id', true) as o`)) as unknown as { o: string }[])[0].o);
+      assert.equal(seen, orgA.id);
+      const after = await sql`select current_setting('app.org_id', true) as o`;
+      assert.ok(!after[0].o, 'the setting must not survive the transaction');
+    } finally {
+      await sql`delete from team_memberships where user_id in (${uA.id}, ${uB.id})`;
+      await sql`delete from organization_memberships where user_id in (${uA.id}, ${uB.id})`;
+      await sql`delete from teams where organization_id = ${orgB.id}`;
+      await sql`delete from organizations where id = ${orgB.id}`;
+      await sql`delete from app_users where id in (${uA.id}, ${uB.id})`;
+    }
     console.log('tenancy: ok (rules and database)');
   } finally {
     await sql.end();
   }
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

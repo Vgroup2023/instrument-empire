@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { getDb } from '@/db/client';
@@ -10,7 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** What is connected, the addresses to point other services at, and when each channel last received something. Never returns a secret. */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const base = process.env.APP_BASE_URL ?? request.nextUrl.origin;
     const rows = await getDb().execute<{ channel: string; last_at: string | null; n: number }>(sql`
@@ -31,3 +32,5 @@ export async function GET(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const GET = guarded({ resource: 'crm', method: 'GET' }, handleGET);

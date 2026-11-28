@@ -27,7 +27,7 @@
     "qa:dashboard": "tsx scripts/qa/dashboard.test.ts",
     "qa:crm": "tsx scripts/qa/crm.test.ts",
     "qa:auth": "tsx scripts/qa/auth.test.ts",
-    "qa:tenancy": "tsx scripts/qa/tenancy.test.ts",
+    "qa:tenancy": "tsx scripts/qa/tenancy.test.ts && tsx scripts/qa/routeguards.test.ts",
     "qa:handoffs": "tsx scripts/qa/handoffs.test.ts"
   },
   "dependencies": {

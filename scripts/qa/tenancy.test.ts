@@ -6,6 +6,7 @@ import { sql as sqlTag } from 'drizzle-orm';
 import { can, visibleModules, wouldLeaveNoOwner, type Membership } from '../../src/lib/tenancy/permissions';
 import { clientIp, redact } from '../../src/lib/tenancy/audit';
 import { buildMembership, loadMembership, withTenant } from '../../src/lib/tenancy/context';
+import { currentScope, runAsOrganization, runAsSystem, settingsFor } from '../../src/lib/tenancy/scope';
 import { actionFor, decide, guarded, permissionFor, tenancyMode } from '../../src/lib/tenancy/guard';
 import { GLOBAL_TABLES, TENANT_TABLES } from '../../src/lib/tenancy/tables';
 
@@ -91,6 +92,17 @@ async function main() {
   assert.equal(await (await wrapped('a')).text(), 'ok'); assert.deepEqual(calls, ['a']);
   const built = buildMembership({ userId: 'u', organizationId: A, role: 'employee', status: 'active' }, [{ teamId: T1, role: 'editor', departmentKey: 'sales' }, { teamId: T2, role: 'viewer', departmentKey: null }]);
   assert.deepEqual(built.teams, [{ teamId: T1, role: 'editor', module: 'sales' }, { teamId: T2, role: 'viewer', module: null }]);
+
+  // ---- scopes: what a statement is run for ----
+  assert.deepEqual(settingsFor(undefined), { org: '', teams: '', role: '' });
+  assert.deepEqual(settingsFor({ kind: 'system' }), { org: '', teams: '', role: 'lookup' });
+  assert.deepEqual(settingsFor({ kind: 'org', organizationId: A, teamIds: [T1, T2], role: 'employee' }), { org: A, teams: `${T1},${T2}`, role: 'employee' });
+  assert.equal(currentScope(), undefined);
+  assert.deepEqual(await runAsSystem(async () => currentScope()), { kind: 'system' });
+  // A query builder only runs when it is awaited; it must still run inside the scope it was created in.
+  const lazy = { then: (ok: (v: unknown) => void) => ok(currentScope()) } as PromiseLike<unknown>;
+  assert.deepEqual(await runAsOrganization(A, () => lazy), { kind: 'org', organizationId: A, teamIds: [], role: 'system' });
+  assert.equal(currentScope(), undefined, 'the scope must not leak out of the call');
 
   if (!process.env.DATABASE_URL) { console.log('tenancy: ok (rules only; set DATABASE_URL to run the database checks too)'); return; }
 
@@ -191,9 +203,89 @@ async function main() {
       await sql`delete from organizations where id = ${orgB.id}`;
       await sql`delete from app_users where id in (${uA.id}, ${uB.id})`;
     }
+    await rowLevelSecurity(sql);
     console.log('tenancy: ok (rules and database)');
   } finally {
     await sql.end();
+  }
+}
+
+/** Connects as a login that is only a member of app_runtime (it cannot bypass row-level security) and proves the policies. */
+async function rowLevelSecurity(admin: postgres.Sql) {
+  const policies = await admin`select tablename as t from pg_policies where schemaname = 'public' and policyname in ('tenant_isolation')`;
+  const have = new Set(policies.map((r) => r.t as string));
+  const lacking = Object.keys(TENANT_TABLES).filter((t) => !have.has(t));
+  assert.deepEqual(lacking, [], `no tenant_isolation policy on: ${lacking.join(', ')}`);
+  const off = await admin`select relname as t from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity`;
+  assert.deepEqual(off.map((r) => r.t), [], 'row-level security must be on for every table');
+  const [role] = await admin`select rolbypassrls as b, rolsuper as s from pg_roles where rolname = 'app_runtime'`;
+  assert.ok(role && !role.b && !role.s, 'app_runtime must not bypass row-level security');
+
+  const login = `rls_test_${Date.now()}`;
+  try { await admin.unsafe(`create role ${login} login password 'rls-test-pass' in role app_runtime`); } catch { console.log('tenancy: row-level security behaviour skipped (cannot create a role here)'); return; }
+  const u = new URL(process.env.DATABASE_URL!); u.username = login; u.password = 'rls-test-pass';
+  const app = postgres(u.toString(), { max: 1, prepare: false, ssl: process.env.DATABASE_SSL === 'off' ? false : 'require', onnotice: () => {} });
+  // Each call below is one transaction that sets who is asking, the way the application does.
+  const as = <T>(org: string, teams: string[], role: string, fn: (tx: postgres.TransactionSql) => Promise<T>) =>
+    app.begin(async (tx) => { await tx`select set_config('app.org_id', ${org}, true), set_config('app.team_ids', ${teams.join(',')}, true), set_config('app.org_role', ${role}, true)`; return fn(tx) }) as Promise<T>;
+  const stamp = Date.now();
+  const [orgA] = await admin`select id from organizations where slug = 'globlexai'`;
+  const [orgB] = await admin`insert into organizations (name, slug) values ('RLS B', ${'rls-' + stamp}) returning id`;
+  const [teamA] = await admin`select id from teams where organization_id = ${orgA.id} and department_key = 'sales'`;
+  const [teamA2] = await admin`select id from teams where organization_id = ${orgA.id} and department_key = 'finance'`;
+  const [teamB] = await admin`insert into teams (organization_id, name, department_key) values (${orgB.id}, 'Sales B', 'sales') returning id`;
+  try {
+    await admin`insert into customers (display_name, organization_id) values (${'cust-a-' + stamp}, ${orgA.id}), (${'cust-b-' + stamp}, ${orgB.id})`;
+    await admin`insert into crm_contacts (name, organization_id, team_id) values (${'lead-a-' + stamp}, ${orgA.id}, ${teamA.id}), (${'lead-b-' + stamp}, ${orgB.id}, ${teamB.id})`;
+    const names = (rows: { n: string }[]) => rows.map((r) => r.n).filter((n) => n.endsWith(String(stamp))).sort();
+
+    // No scope at all: nothing is visible, in any company table.
+    assert.deepEqual(names(await as('', [], '', (tx) => tx`select display_name as n from customers`)), []);
+    assert.deepEqual(names(await as('', [], '', (tx) => tx`select name as n from crm_contacts`)), []);
+    for (const t of Object.keys(TENANT_TABLES)) assert.equal((await as('', [], '', (tx) => tx`select count(*)::int as n from ${tx(t)}`))[0].n, 0, `${t} must be empty to a statement with no organization`);
+    // Organization A sees only A; B only B.
+    assert.deepEqual(names(await as(orgA.id, [], 'employee', (tx) => tx`select display_name as n from customers`)), ['cust-a-' + stamp]);
+    assert.deepEqual(names(await as(orgB.id, [], 'employee', (tx) => tx`select display_name as n from customers`)), ['cust-b-' + stamp]);
+    // Team tables: only members of the team (or owners and jobs) see the rows.
+    assert.deepEqual(names(await as(orgA.id, [], 'employee', (tx) => tx`select name as n from crm_contacts`)), []);
+    assert.deepEqual(names(await as(orgA.id, [teamA2.id], 'employee', (tx) => tx`select name as n from crm_contacts`)), [], 'a member of another team in the same organization sees nothing');
+    assert.deepEqual(names(await as(orgA.id, [teamA.id], 'employee', (tx) => tx`select name as n from crm_contacts`)), ['lead-a-' + stamp]);
+    assert.deepEqual(names(await as(orgA.id, [], 'org_owner', (tx) => tx`select name as n from crm_contacts`)), ['lead-a-' + stamp]);
+    assert.deepEqual(names(await as(orgA.id, [], 'system', (tx) => tx`select name as n from crm_contacts`)), ['lead-a-' + stamp]);
+    // Another organization's team id grants nothing, and an owner of A never sees B.
+    assert.deepEqual(names(await as(orgA.id, [teamB.id], 'employee', (tx) => tx`select name as n from crm_contacts`)), []);
+    assert.deepEqual(names(await as(orgA.id, [], 'org_owner', (tx) => tx`select name as n from crm_contacts where name like ${'lead-b-%'}`)), []);
+
+    // Writing: into your own organization yes, into another organization's no, and other people's rows cannot be changed or deleted.
+    await as(orgA.id, [teamA.id], 'employee', (tx) => tx`insert into crm_contacts (name, organization_id, team_id) values (${'new-a-' + stamp}, ${orgA.id}, ${teamA.id})`);
+    await assert.rejects(() => as(orgA.id, [teamA.id], 'employee', (tx) => tx`insert into customers (display_name, organization_id) values ('sneaky', ${orgB.id})`), /row-level security/);
+    await assert.rejects(() => as(orgA.id, [teamA.id], 'employee', (tx) => tx`insert into crm_contacts (name, organization_id, team_id) values ('sneaky', ${orgA.id}, ${teamB.id})`), /row-level security/);
+    await assert.rejects(() => as(orgA.id, [], 'employee', (tx) => tx`insert into crm_contacts (name, organization_id, team_id) values ('sneaky', ${orgA.id}, ${teamA.id})`), /row-level security/, 'not on that team');
+    const moved = await as(orgA.id, [teamA.id], 'org_owner', (tx) => tx`update customers set display_name = 'hacked' where display_name = ${'cust-b-' + stamp}`);
+    assert.equal(moved.count, 0);
+    const gone = await as(orgA.id, [teamA.id], 'org_owner', (tx) => tx`delete from customers where display_name = ${'cust-b-' + stamp}`);
+    assert.equal(gone.count, 0);
+    assert.equal((await admin`select count(*)::int as n from customers where display_name = ${'cust-b-' + stamp}`)[0].n, 1, 'organization B customer is untouched');
+    // A change cannot move a row to another organization.
+    await assert.rejects(() => as(orgA.id, [], 'org_owner', (tx) => tx`update customers set organization_id = ${orgB.id} where display_name = ${'cust-a-' + stamp}`), /row-level security/);
+
+    // The trail: add and read your own organization's rows; no changes, no deletes, nothing of another organization.
+    await as(orgA.id, [], 'employee', (tx) => tx`insert into audit_logs (organization_id, action, target_type) values (${orgA.id}, 'rls.test', 'test')`);
+    await assert.rejects(() => as(orgA.id, [], 'employee', (tx) => tx`insert into audit_logs (organization_id, action, target_type) values (${orgB.id}, 'rls.test', 'test')`), /row-level security/);
+    await assert.rejects(() => as(orgA.id, [], 'org_owner', (tx) => tx`update audit_logs set action = 'x'`), /permission denied/);
+    await assert.rejects(() => as(orgA.id, [], 'org_owner', (tx) => tx`delete from audit_logs`), /permission denied/);
+    // People and organizations: a lookup finds them, an organization sees only itself.
+    assert.ok((await as('', [], 'lookup', (tx) => tx`select id from organizations`)).length >= 2);
+    assert.deepEqual((await as(orgA.id, [], 'employee', (tx) => tx`select id from organizations`)).map((r) => r.id), [orgA.id]);
+    assert.equal((await as('', [], '', (tx) => tx`select id from organizations`)).length, 0);
+  } finally {
+    await app.end();
+    await admin`delete from crm_contacts where name like ${'%-' + stamp}`;
+    await admin`delete from customers where display_name like ${'cust-%-' + stamp}`;
+    await admin`delete from teams where organization_id = ${orgB.id}`;
+    await admin`delete from organizations where id = ${orgB.id}`;
+    await admin.unsafe(`drop owned by ${login}`).catch(() => {});
+    await admin.unsafe(`drop role ${login}`).catch(() => {});
   }
 }
 

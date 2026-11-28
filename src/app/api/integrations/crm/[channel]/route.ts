@@ -1,3 +1,4 @@
+import { asJob } from '@/lib/tenancy/jobs';
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { ingestCommunication } from '@/lib/crm/service';
@@ -85,7 +86,7 @@ function normalize(channel: Channel, f: Fields) {
  * POST /api/integrations/crm/{email|sms|whatsapp|call|web}, authorised with INTEGRATION_KEY, either as
  * "Authorization: Bearer <key>" or, for services that cannot set headers, as ?key=<key>.
  */
-export async function POST(request: NextRequest, { params }: { params: Promise<{ channel: string }> }) {
+async function handlePOST(request: NextRequest, { params }: { params: Promise<{ channel: string }> }) {
   const key = process.env.INTEGRATION_KEY;
   const provided = request.headers.get('authorization')?.replace('Bearer ', '') ?? request.nextUrl.searchParams.get('key') ?? '';
   if (!key || !sameSecret(provided, key)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -106,3 +107,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return apiErrorResponse(err);
   }
 }
+
+export const POST = asJob(handlePOST);

@@ -1,3 +1,4 @@
+import { asJob } from '@/lib/tenancy/jobs';
 import { NextRequest, NextResponse } from 'next/server';
 import { runDueTemplates } from '@/lib/accounting/recurring';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
  * browser — hence the separate CRON_SECRET instead of the app's login
  * cookie. Example: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://your-app/api/recurring/run-due`.
  */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (secret) {
     const provided = request.headers.get('authorization')?.replace('Bearer ', '');
@@ -27,3 +28,5 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = asJob(handlePOST);

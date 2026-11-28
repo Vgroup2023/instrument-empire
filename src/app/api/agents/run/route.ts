@@ -1,3 +1,4 @@
+import { asJob } from '@/lib/tenancy/jobs';
 import { NextRequest, NextResponse } from 'next/server';
 import { runAgentsNow } from '@/lib/agents/runner';
 import { runDesk } from '@/lib/desk/agents';
@@ -15,7 +16,7 @@ export const dynamic = 'force-dynamic';
  * clicking "Run now". The proxy lets this path through unauthenticated so the
  * scheduler can reach it, which means this handler must check access itself.
  */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   const bearer = request.headers.get('authorization')?.replace('Bearer ', '');
   let allowed = Boolean(cronSecret) && bearer === cronSecret;
@@ -36,3 +37,5 @@ export async function POST(request: NextRequest) {
     return apiErrorResponse(err);
   }
 }
+
+export const POST = asJob(handlePOST);

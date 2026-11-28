@@ -12,11 +12,14 @@ import { MODULES, type Membership, type ModuleKey, type OrgRole, type TeamRole }
 // cookie), so suspending someone or changing a role takes effect on their very next request.
 
 export const ACTIVE_ORG_COOKIE = 'ac_active_org';
+export const ACTIVE_TEAM_COOKIE = 'ac_active_team';
 
 export interface TenantContext {
   user: SessionUser;
   organizationId: string;
   membership: Membership;
+  /** A team the person chose to work in, or null for all of their teams. Always one of their own teams. */
+  activeTeamId: string | null;
 }
 
 const isModule = (k: string | null): k is ModuleKey => !!k && (MODULES as readonly string[]).includes(k);
@@ -66,14 +69,15 @@ export async function listOrganizations(userId: string): Promise<{ id: string; n
   return rows.map((r) => ({ ...r, role: r.role as OrgRole }));
 }
 
-async function activeOrgFromCookie(): Promise<string | null> {
+async function cookieId(name: string): Promise<string | null> {
   try {
-    const v = (await cookies()).get(ACTIVE_ORG_COOKIE)?.value;
+    const v = (await cookies()).get(name)?.value;
     return v && /^[0-9a-f-]{36}$/i.test(v) ? v : null;
   } catch {
     return null;
   }
 }
+const activeOrgFromCookie = () => cookieId(ACTIVE_ORG_COOKIE);
 
 /**
  * The acting person and organization for this request, or null when nobody is signed in or they belong to no active
@@ -90,7 +94,7 @@ async function readTenantContext(): Promise<TenantContext | null> {
     // The shared passphrase (only before accounts exist) acts as the owner of the one organization.
     const [org] = await db.select({ id: organizations.id }).from(organizations).where(eq(organizations.status, 'active')).orderBy(asc(organizations.createdAt)).limit(1);
     if (!org) return null;
-    return { user, organizationId: org.id, membership: { userId: 'legacy', organizationId: org.id, orgRole: 'org_owner', status: 'active', teams: [] } };
+    return { user, organizationId: org.id, membership: { userId: 'legacy', organizationId: org.id, orgRole: 'org_owner', status: 'active', teams: [] }, activeTeamId: null };
   }
   const mine = await listOrganizations(user.id);
   const wanted = await activeOrgFromCookie();
@@ -98,7 +102,10 @@ async function readTenantContext(): Promise<TenantContext | null> {
   if (!chosen) return null;
   const membership = await loadMembership(user.id, chosen.id);
   if (!membership || membership.status !== 'active') return null;
-  return { user, organizationId: chosen.id, membership };
+  // The chosen team only counts if it is one of the person's own teams in this organization.
+  const wantedTeam = await cookieId(ACTIVE_TEAM_COOKIE);
+  const activeTeamId = wantedTeam && membership.teams.some((t) => t.teamId === wantedTeam) ? wantedTeam : null;
+  return { user, organizationId: chosen.id, membership, activeTeamId };
 }
 
 /**

@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/Badge';
 import { MobileNavDrawer } from './MobileNavDrawer';
 import { SearchButton } from './SearchButton';
 import { AlertBells } from './AlertBells';
+import { OrgSwitcher } from './OrgSwitcher';
 import { NavIcon } from './NavIcon';
 import { BRAND } from '@/lib/brand';
 import { groupsFor } from './navGroups';
@@ -26,6 +27,7 @@ export async function TopBar() {
         </div>
       </div>
       <div className="flex items-center gap-1 sm:gap-2">
+        <OrgSwitcher />
         <SearchButton />
         <AlertBells />
         <Link prefetch={false} href="/dashboard/settings" aria-label="Settings" className="hidden rounded-lg p-2 text-white hover:bg-white/10 sm:block">

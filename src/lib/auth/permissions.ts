@@ -46,6 +46,7 @@ const RULES: [string, Need][] = [
   ['/dashboard/account', 'all'],
   ['/dashboard/inbox', 'all'],
   ['/dashboard/team', 'manage'],
+  // /dashboard/audit-trail and /api/audit are deliberately not listed: unlisted means owners and administrators only.
   ['/dashboard/settings', ['admin']],
   ['/dashboard/counsel', ['admin']],
   ['/dashboard/orders', ['operations']],

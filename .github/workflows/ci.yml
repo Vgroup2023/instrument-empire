@@ -117,3 +117,23 @@ jobs:
 
       - name: Files library tests (with database)
         run: npm run qa:files
+
+      # The strongest check: the real app, connecting as the login that cannot bypass row-level security, with
+      # enforcement on, and people from two organizations and different teams calling the real API.
+      - name: Build the app
+        run: npm run build
+        env:
+          APP_PASSWORD: ci-password
+          SESSION_SECRET: ci-session-secret-ci-session-secret
+      - name: Isolation test over HTTP (two organizations, two teams)
+        env:
+          PGPASSWORD: postgres
+          APP_PASSWORD: ci-password
+          SESSION_SECRET: ci-session-secret-ci-session-secret
+          TENANCY_RLS: 'on'
+          TENANCY_MODE: enforce
+        run: |
+          psql "postgres://postgres:postgres@localhost:5432/ci" -c "create role rls_app login password 'rlsapp' in role app_runtime"
+          DATABASE_URL="postgres://rls_app:rlsapp@localhost:5432/ci" npx next start -p 3133 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3133/api/health >/dev/null && break; sleep 1; done
+          BASE_URL=http://localhost:3133 npm run qa:tenancy-api

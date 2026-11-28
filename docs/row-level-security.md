@@ -30,3 +30,16 @@ run for. It does not depend on every query remembering a `WHERE` clause.
   (the tenancy test fails if you forget).
 - Never call the raw postgres client; use `getDb()`.
 - Background work that has no signed-in person must run inside `runAsOrganization(id, fn)`.
+
+## Related pieces (added with member management)
+- **Migration 0030** makes the column defaults follow the scope: a new row gets the organization (and the team of the
+  right department) the statement was run for, so inserts work for any organization without every route passing it.
+- **Context switching:** `GET/POST /api/auth/context`. A switch is checked against the person's own memberships every
+  time; a forged `ac_active_org` / `ac_active_team` cookie grants nothing. Choosing a team narrows what the database
+  shows to that team (owners still see the whole organization).
+- **Audit trail:** `/dashboard/audit-trail` and `GET /api/audit` (`?format=csv`), for owners, IT admins and billing
+  admins. Member invitations, role changes, suspensions, reactivations and cancelled invitations are written in the same
+  transaction as the change; every successful deletion through a guarded route is recorded right after it.
+- **Checks:** `npm run qa:tenancy` (rules, database, row-level security, member lifecycle) and
+  `npm run qa:tenancy-api` (real HTTP calls from people in two organizations and teams; CI runs it against the app
+  connecting as the non-bypass login).

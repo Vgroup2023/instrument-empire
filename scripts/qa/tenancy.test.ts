@@ -7,6 +7,8 @@ import { can, visibleModules, wouldLeaveNoOwner, type Membership } from '../../s
 import { clientIp, redact } from '../../src/lib/tenancy/audit';
 import { buildMembership, loadMembership, withTenant } from '../../src/lib/tenancy/context';
 import { currentScope, runAsOrganization, runAsSystem, settingsFor } from '../../src/lib/tenancy/scope';
+import { auditCsv, listAuditTrail, parseAuditFilters } from '../../src/lib/tenancy/auditQuery';
+import { membershipPlan } from '../../src/lib/tenancy/members';
 import { actionFor, decide, guarded, permissionFor, tenancyMode } from '../../src/lib/tenancy/guard';
 import { GLOBAL_TABLES, TENANT_TABLES } from '../../src/lib/tenancy/tables';
 
@@ -78,7 +80,7 @@ async function main() {
   assert.equal(actionFor('GET'), 'read'); assert.equal(actionFor('PATCH'), 'write'); assert.equal(actionFor('DELETE'), 'delete');
   assert.equal(permissionFor({ resource: 'crm', method: 'POST' }), 'crm:write');
   assert.equal(permissionFor({ resource: 'bill', method: 'POST', action: 'approve' }), 'bill:approve');
-  const salesEditor = { user: { id: 'u' } as never, organizationId: A, membership: member({ teams: [{ teamId: T1, role: 'editor', module: 'sales' }] }) };
+  const salesEditor = { user: { id: 'u' } as never, activeTeamId: null, organizationId: A, membership: member({ teams: [{ teamId: T1, role: 'editor', module: 'sales' }] }) };
   assert.equal(decide('off', null, 'crm:write'), 'run');
   assert.equal(decide('enforce', salesEditor, 'crm:write'), 'run');
   assert.equal(decide('enforce', salesEditor, 'payroll:write'), 'forbidden');
@@ -104,6 +106,19 @@ async function main() {
   assert.deepEqual(await runAsOrganization(A, () => lazy), { kind: 'org', organizationId: A, teamIds: [], role: 'system' });
   assert.equal(currentScope(), undefined, 'the scope must not leak out of the call');
 
+  // ---- how a person's account maps to memberships (the same mapping the migration backfilled) ----
+  assert.deepEqual(membershipPlan({ role: 'owner', departments: [], status: 'active' }), { orgRole: 'org_owner', status: 'active', teams: ['finance', 'sales', 'operations', 'people', 'admin'].map((d) => ({ department: d, role: 'team_lead' })) });
+  assert.equal(membershipPlan({ role: 'admin', departments: [], status: 'active' }).orgRole, 'it_admin');
+  assert.deepEqual(membershipPlan({ role: 'manager', departments: ['sales', 'finance'], status: 'active' }).teams, [{ department: 'finance', role: 'team_lead' }, { department: 'sales', role: 'team_lead' }]);
+  assert.deepEqual(membershipPlan({ role: 'viewer', departments: ['people'], status: 'active' }).teams, [{ department: 'people', role: 'viewer' }]);
+  assert.equal(membershipPlan({ role: 'member', departments: ['finance'], status: 'disabled' }).status, 'suspended');
+  // ---- audit trail filters and export ----
+  const pf = parseAuditFilters(new URLSearchParams({ action: 'member.', actor: 'not-a-uuid', from: '2026-01-05', to: '2026-01-06', limit: '99999', target: "x'; drop table" }));
+  assert.equal(pf.action, 'member.'); assert.equal(pf.actorId, undefined); assert.equal(pf.targetType, undefined);
+  assert.equal(pf.limit, 500); assert.equal(pf.from?.toISOString(), '2026-01-05T00:00:00.000Z'); assert.equal(pf.to?.toISOString(), '2026-01-06T23:59:59.999Z');
+  const csv = auditCsv([{ id: '1', createdAt: '2026-01-01T00:00:00.000Z', actorId: null, actorName: null, actorEmail: null, action: 'member.invited', targetType: 'user', targetId: 't', metadata: { note: '=HYPERLINK("x")', n: 1 }, ipAddress: '1.2.3.4' }]);
+  assert.ok(csv.startsWith('Time (UTC),Who,Email,Action') && csv.includes('System') && !/(^|,)=HYPERLINK/.test(csv.split('\r\n')[1]), 'formula-looking text is neutralised');
+
   if (!process.env.DATABASE_URL) { console.log('tenancy: ok (rules only; set DATABASE_URL to run the database checks too)'); return; }
 
   // ---- database ----
@@ -113,7 +128,7 @@ async function main() {
     assert.equal(rows[0].n, 1, 'the default organization exists');
     const teams = await sql`select count(*)::int as n from teams t join organizations o on o.id = t.organization_id where o.slug = 'globlexai' and t.department_key is not null`;
     assert.equal(teams[0].n, 5, 'five department teams');
-    const orphans = await sql`select count(*)::int as n from app_users u where not exists (select 1 from organization_memberships m where m.user_id = u.id)`;
+    const orphans = await sql`select count(*)::int as n from app_users u where u.created_at < (select created_at from organizations where slug = 'globlexai') and not exists (select 1 from organization_memberships m where m.user_id = u.id)`;
     assert.equal(orphans[0].n, 0, 'every existing account was given a membership');
 
     // Every table in the database is either a company's data (listed, with the columns and index) or deliberately global.
@@ -203,10 +218,93 @@ async function main() {
       await sql`delete from organizations where id = ${orgB.id}`;
       await sql`delete from app_users where id in (${uA.id}, ${uB.id})`;
     }
+    await memberLifecycle(sql);
     await rowLevelSecurity(sql);
     console.log('tenancy: ok (rules and database)');
   } finally {
     await sql.end();
+  }
+}
+
+/** Inviting, changing, suspending and cancelling people keeps memberships and the audit trail in step, and loses no history. */
+async function memberLifecycle(admin: postgres.Sql) {
+  const { inviteUser, updateUser, removeInvitation, acceptToken } = await import('../../src/lib/auth/service');
+  const { hashPassword } = await import('../../src/lib/auth/password');
+  const [org] = await admin`select id from organizations where slug = 'globlexai'`;
+  const stamp = Date.now();
+  const mails: string[] = [];
+  const mk = async (name: string, role: string, departments: string[]) => { const email = `${name}-${stamp}@example.com`; mails.push(email); return (await admin`insert into app_users (email, name, role, departments, status, password_hash) values (${email}, ${name}, ${role}, ${departments}, 'active', ${await hashPassword('Correct-Horse-9!')}) returning id`)[0].id as string; };
+  const ownerId = await mk('boss', 'owner', []);
+  const ownerPrincipal = { role: 'owner' as const, departments: [], id: ownerId, name: 'boss' };
+  const ctx = { organizationId: org.id as string, actorId: ownerId, ip: '203.0.113.7' };
+  const members = async (id: string) => (await admin`select role, status, suspended_at as s from organization_memberships where user_id = ${id} and organization_id = ${org.id}`)[0];
+  const teamsOf = async (id: string) => (await admin`select t.department_key as d, m.role as r from team_memberships m join teams t on t.id = m.team_id where m.user_id = ${id} order by 1`).map((r) => `${r.d}:${r.r}`);
+  const trail = async (action: string, target?: string) => admin`select * from audit_logs where organization_id = ${org.id} and action = ${action} ${target ? admin`and target_id = ${target}` : admin``} order by created_at`;
+  try {
+    await admin`insert into organization_memberships (user_id, organization_id, role) values (${ownerId}, ${org.id}, 'org_owner')`;
+    // Invite: account, membership, team memberships and the audit row appear together.
+    const inv = await inviteUser(ownerPrincipal, { name: 'Pat', email: `pat-${stamp}@example.com`, role: 'member', departments: ['finance'] }, ctx);
+    mails.push(`pat-${stamp}@example.com`);
+    const pat = inv.user.id;
+    assert.deepEqual(await members(pat), { role: 'employee', status: 'active', s: null });
+    assert.deepEqual(await teamsOf(pat), ['finance:editor']);
+    const invited = await trail('member.invited', pat);
+    assert.equal(invited.length, 1); assert.equal(invited[0].actor_id, ownerId); assert.equal(invited[0].ip_address, '203.0.113.7');
+    assert.ok(!JSON.stringify(invited[0].metadata).includes('Correct-Horse'), 'no password in the trail');
+    // A failed invitation leaves nothing behind (same transaction).
+    await assert.rejects(() => inviteUser(ownerPrincipal, { name: 'Dup', email: `pat-${stamp}@example.com`, role: 'member', departments: ['sales'] }, ctx), /already has an account/);
+    assert.equal((await trail('member.invited')).filter((r) => r.metadata.email === `pat-${stamp}@example.com`).length, 1);
+    await acceptToken(inv.token, 'Correct-Horse-9!');
+    // Role change moves the team memberships and is recorded with before and after.
+    await updateUser(ownerPrincipal, pat, { role: 'manager', departments: ['finance', 'sales'] }, ctx);
+    assert.deepEqual(await teamsOf(pat), ['finance:team_lead', 'sales:team_lead']);
+    const changed = await trail('member.role_changed', pat);
+    assert.equal(changed.length, 1); assert.equal(changed[0].metadata.from.role, 'member'); assert.equal(changed[0].metadata.to.role, 'manager');
+    // Suspend: history stays, open work is handed over, sign-in links die, the record says how much moved.
+    await admin`insert into team_tasks (title, from_name, to_user_id, status) values (${'open ' + stamp}, 'x', ${pat}, 'open'), (${'done ' + stamp}, 'x', ${pat}, 'done')`;
+    await admin`insert into app_user_tokens (user_id, token_hash, kind, expires_at) values (${pat}, ${'h' + stamp}, 'reset', now() + interval '1 day')`;
+    await updateUser(ownerPrincipal, pat, { status: 'disabled', reassignTo: ownerId, reason: 'left the company' }, ctx);
+    const susp = await members(pat);
+    assert.equal(susp.status, 'suspended'); assert.ok(susp.s, 'suspended_at is set');
+    assert.equal((await admin`select count(*)::int as n from app_users where id = ${pat} and status = 'disabled'`)[0].n, 1, 'the account is kept');
+    assert.deepEqual(await teamsOf(pat), ['finance:team_lead', 'sales:team_lead'], 'team memberships are kept');
+    assert.equal((await admin`select count(*)::int as n from app_user_tokens where user_id = ${pat} and used_at is null`)[0].n, 0, 'unused links are cancelled');
+    assert.equal((await admin`select to_user_id as u from team_tasks where title = ${'open ' + stamp}`)[0].u, ownerId, 'open work handed over');
+    assert.equal((await admin`select to_user_id as u from team_tasks where title = ${'done ' + stamp}`)[0].u, pat, 'finished work stays with them');
+    const sus = (await trail('member.suspended', pat))[0];
+    assert.equal(sus.metadata.tasksReassigned, 1); assert.equal(sus.metadata.reason, 'left the company');
+    assert.ok(!can(await loadMembership(pat, org.id), 'crm:read', { organizationId: org.id }), 'a suspended person has no access at once');
+    // Reactivate.
+    await updateUser(ownerPrincipal, pat, { status: 'active' }, ctx);
+    assert.deepEqual(await members(pat), { role: 'employee', status: 'active', s: null });
+    assert.equal((await trail('member.reactivated', pat)).length, 1);
+    // The last owner can not be suspended or demoted.
+    await assert.rejects(() => updateUser({ ...ownerPrincipal, id: 'someone-else' } as never, ownerId, { status: 'disabled' }, ctx), /at least one active owner|can not change/);
+    // Cancelling an invitation removes the memberships and says so.
+    const inv2 = await inviteUser(ownerPrincipal, { name: 'Lee', email: `lee-${stamp}@example.com`, role: 'viewer', departments: ['sales'] }, ctx);
+    mails.push(`lee-${stamp}@example.com`);
+    await removeInvitation(ownerPrincipal, inv2.user.id, ctx);
+    assert.equal((await admin`select count(*)::int as n from organization_memberships where user_id = ${inv2.user.id}`)[0].n, 0);
+    assert.equal((await trail('invite.cancelled', inv2.user.id)).length, 1);
+    // The trail lists this organization's rows, newest first, and nobody else's.
+    const [orgX] = await admin`insert into organizations (name, slug) values ('Trail X', ${'tx-' + stamp}) returning id`;
+    await admin`insert into audit_logs (organization_id, action, target_type) values (${orgX.id}, 'secret.action', 'x')`;
+    const list = await listAuditTrail(org.id, parseAuditFilters(new URLSearchParams({ limit: '50' })));
+    assert.ok(list.length >= 5 && list.every((e) => e.action !== 'secret.action'));
+    assert.ok(list.every((e, i) => i === 0 || list[i - 1].createdAt >= e.createdAt), 'newest first');
+    assert.ok(list.some((e) => e.actorName === 'boss'), 'actor names are joined in');
+    assert.ok((await listAuditTrail(org.id, parseAuditFilters(new URLSearchParams({ action: 'member.susp' })))).every((e) => e.action.startsWith('member.susp')));
+    assert.deepEqual((await listAuditTrail(orgX.id, parseAuditFilters(new URLSearchParams()))).map((e) => e.action), ['secret.action']);
+    await admin`delete from organizations where id = ${orgX.id}`;
+  } finally {
+    const ids = (await admin`select id from app_users where email = any(${mails})`).map((r) => r.id as string);
+    await admin`delete from team_tasks where title like ${'%' + stamp}`;
+    if (ids.length) {
+      await admin`delete from team_memberships where user_id = any(${ids})`;
+      await admin`delete from organization_memberships where user_id = any(${ids})`;
+      await admin`delete from app_user_tokens where user_id = any(${ids})`;
+      await admin`delete from app_users where id = any(${ids})`;
+    }
   }
 }
 

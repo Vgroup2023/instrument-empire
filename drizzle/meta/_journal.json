@@ -197,6 +197,13 @@
       "when": 1795886832786,
       "tag": "0027_tenancy_foundations",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795887132956,
+      "tag": "0028_tenant_columns",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import postgres from 'postgres';
 import { can, visibleModules, wouldLeaveNoOwner, type Membership } from '../../src/lib/tenancy/permissions';
 import { clientIp, redact } from '../../src/lib/tenancy/audit';
+import { GLOBAL_TABLES, TENANT_TABLES } from '../../src/lib/tenancy/tables';
 
 const A = '11111111-1111-1111-1111-111111111111', B = '22222222-2222-2222-2222-222222222222';
 const T1 = 't1', T2 = 't2';
@@ -77,6 +78,26 @@ async function main() {
     assert.equal(teams[0].n, 5, 'five department teams');
     const orphans = await sql`select count(*)::int as n from app_users u where not exists (select 1 from organization_memberships m where m.user_id = u.id)`;
     assert.equal(orphans[0].n, 0, 'every existing account was given a membership');
+
+    // Every table in the database is either a company's data (listed, with the columns and index) or deliberately global.
+    const all = (await sql`select table_name as t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`).map((r) => r.t as string).filter((t) => !t.startsWith('__'));
+    const unclassified = all.filter((t) => !(t in TENANT_TABLES) && !(GLOBAL_TABLES as readonly string[]).includes(t));
+    assert.deepEqual(unclassified, [], `add these tables to src/lib/tenancy/tables.ts: ${unclassified.join(', ')}`);
+    const missingTables = Object.keys(TENANT_TABLES).filter((t) => !all.includes(t));
+    assert.deepEqual(missingTables, [], 'listed tables must exist');
+    const cols = await sql`select table_name as t, column_name as c, is_nullable as n, column_default as d from information_schema.columns where table_schema = 'public' and column_name in ('organization_id','team_id')`;
+    const idxs = new Set((await sql`select indexname as i from pg_indexes where schemaname = 'public'`).map((r) => r.i as string));
+    for (const [t, how] of Object.entries(TENANT_TABLES)) {
+      const org = cols.find((c) => c.t === t && c.c === 'organization_id'), team = cols.find((c) => c.t === t && c.c === 'team_id');
+      assert.ok(org && org.n === 'NO', `${t}.organization_id must exist and be required`);
+      assert.ok(team, `${t}.team_id must exist`);
+      assert.ok(idxs.has(`ix_${t}_org_team`), `${t} needs its (organization_id, team_id) index`);
+      assert.equal(/default_team_id/.test(String(team!.d)), how.kind === 'team', `${t}.team_id default should ${how.kind === 'team' ? '' : 'not '}pick a team`);
+      const nulls = await sql`select count(*)::int as n from ${sql(t)} where organization_id is null`;
+      assert.equal(nulls[0].n, 0, `${t} has rows with no organization`);
+      if (how.kind === 'team') { const bad = await sql`select count(*)::int as n from ${sql(t)} where team_id is null`; assert.equal(bad[0].n, 0, `${t} has rows with no team`); }
+    }
+    for (const t of ['hts_codes', 'reference_syncs', 'screening_entries', 'app_users']) assert.ok(!cols.some((c) => c.t === t), `${t} is global and must not carry an organization`);
 
     const ROLLBACK = new Error('rollback');
     await sql.begin(async (tx) => {

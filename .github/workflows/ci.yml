@@ -65,3 +65,55 @@ jobs:
           QBO_CLIENT_ID: ci-build-placeholder
           QBO_CLIENT_SECRET: ci-build-placeholder
           QBO_REDIRECT_URI: http://localhost:3000/api/auth/callback
+
+  # The same tests again against a real, freshly migrated Postgres, so the migrations, the tenancy rules and the
+  # database halves of the access, CRM, hand-off, bookkeeping and files tests are all exercised on every pull request.
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/ci
+      DATABASE_SSL: 'off'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply every migration
+        run: npx drizzle-kit migrate
+
+      - name: Tenancy and roles tests (with database)
+        run: npm run qa:tenancy
+
+      - name: Accounts and access tests (with database)
+        run: npm run qa:auth
+
+      - name: CRM tests (with database)
+        run: npm run qa:crm
+
+      - name: Hand-off tests (with database)
+        run: npm run qa:handoffs
+
+      - name: Bookkeeping tests (with database)
+        run: npm run qa:bookkeeping
+
+      - name: Files library tests (with database)
+        run: npm run qa:files

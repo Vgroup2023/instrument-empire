@@ -1,3 +1,4 @@
+import { guarded } from '@/lib/tenancy/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteDeal, updateDeal } from '@/lib/crm/service';
 import { apiErrorResponse } from '@/lib/apiError';
@@ -6,7 +7,7 @@ import { readJsonAsUser } from '@/lib/crm/signedBody';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     return NextResponse.json({ deal: await updateDeal(id, await readJsonAsUser(request)) });
@@ -15,7 +16,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     await deleteDeal(id);
@@ -24,3 +25,6 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return apiErrorResponse(err);
   }
 }
+
+export const PATCH = guarded({ resource: 'crm', method: 'PATCH' }, handlePATCH);
+export const DELETE = guarded({ resource: 'crm', method: 'DELETE' }, handleDELETE);

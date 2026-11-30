@@ -60,7 +60,7 @@ export async function saveSettings(input: unknown): Promise<WorkforceSettings> {
     .insert(workforceSettings)
     .values({ id: 1, facilityId: facilityId || null, stateCode: stateRaw || null, timezone, mealDeductMinutes, mealThresholdHours: String(mealThresholdHours) })
     .onConflictDoUpdate({
-      target: workforceSettings.id,
+      target: [workforceSettings.organizationId, workforceSettings.id],
       set: { facilityId: facilityId || null, stateCode: stateRaw || null, timezone, mealDeductMinutes, mealThresholdHours: String(mealThresholdHours), updatedAt: new Date() },
     });
   return getSettings();

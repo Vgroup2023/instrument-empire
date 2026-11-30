@@ -146,7 +146,7 @@ export async function saveSettings(raw: unknown): Promise<QuoteSettings> {
       certifications: next.certifications,
     })
     .onConflictDoUpdate({
-      target: quoteSettings.id,
+      target: [quoteSettings.organizationId, quoteSettings.id],
       set: {
         targetMarginPct: String(next.targetMarginPct),
         overheadPct: String(next.overheadPct),
@@ -179,7 +179,7 @@ export async function savePrice(raw: unknown): Promise<void> {
   await db.execute(sql`
     insert into material_prices (material, vendor, price, unit, price_date, notes)
     values (${material}, ${vendor}, ${String(price)}, ${unit}, ${priceDate}::date, ${optText(b.notes, 'Notes', 300) ?? null})
-    on conflict (lower(material), lower(vendor))
+    on conflict (organization_id, lower(material), lower(vendor))
     do update set price = excluded.price, unit = excluded.unit, price_date = excluded.price_date, updated_at = now()
   `);
 }
@@ -200,7 +200,7 @@ export async function saveRoutingRule(raw: unknown): Promise<void> {
   await db.execute(sql`
     insert into routing_rules (operation, keywords, setup_hours, run_minutes, rate_per_hour)
     values (${operation}, ${JSON.stringify(keywords)}::jsonb, ${String(setup)}, ${String(run)}, ${String(rate)})
-    on conflict (lower(operation))
+    on conflict (organization_id, lower(operation))
     do update set keywords = excluded.keywords, setup_hours = excluded.setup_hours, run_minutes = excluded.run_minutes,
       rate_per_hour = excluded.rate_per_hour, updated_at = now()
   `);

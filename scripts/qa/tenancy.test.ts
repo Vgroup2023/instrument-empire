@@ -218,12 +218,48 @@ async function main() {
       await sql`delete from organizations where id = ${orgB.id}`;
       await sql`delete from app_users where id in (${uA.id}, ${uB.id})`;
     }
+    await integrityChecks(sql);
     await memberLifecycle(sql);
     await rowLevelSecurity(sql);
     console.log('tenancy: ok (rules and database)');
   } finally {
     await sql.end();
   }
+}
+
+/** The database itself keeps organizations apart: numbers repeat per organization, and rows cannot point across organizations. */
+async function integrityChecks(admin: postgres.Sql) {
+  const ROLLBACK = new Error('rollback');
+  await admin.begin(async (tx) => {
+    const stamp = Date.now();
+    const [orgA] = await tx`select id from organizations where slug = 'globlexai'`;
+    const [orgB] = await tx`insert into organizations (name, slug) values ('Integrity B', ${'int-' + stamp}) returning id`;
+    const [teamA] = await tx`select id from teams where organization_id = ${orgA.id} and department_key = 'sales'`;
+    const [teamB] = await tx`insert into teams (organization_id, name, department_key) values (${orgB.id}, 'Sales B', 'sales') returning id`;
+    const expectFails = async (what: string, pattern: RegExp, run: () => Promise<unknown>) => {
+      await tx`savepoint sp`;
+      await assert.rejects(run, pattern, what);
+      await tx`rollback to savepoint sp`;
+    };
+    // The same number in two organizations is fine; twice in one is not.
+    await tx`insert into rfqs (rfq_number, customer_name, organization_id, team_id) values ('RFQ-9001', 'A', ${orgA.id}, ${teamA.id}), ('RFQ-9001', 'B', ${orgB.id}, ${teamB.id})`;
+    await expectFails('a repeat in the same organization', /unique/i, () => tx`insert into rfqs (rfq_number, customer_name, organization_id, team_id) values ('RFQ-9001', 'again', ${orgA.id}, ${teamA.id})`);
+    // One settings row per organization.
+    await tx`insert into payroll_settings (organization_id, team_id, id) values (${orgB.id}, null, 1)`;
+    await expectFails('a second settings row in one organization', /unique|duplicate|primary/i, () => tx`insert into payroll_settings (organization_id, team_id, id) values (${orgB.id}, null, 1)`);
+    // A row must belong to a real organization, and to a team of that organization.
+    await expectFails('an organization that does not exist', /foreign key/i, () => tx`insert into customers (display_name, organization_id) values ('x', gen_random_uuid())`);
+    await expectFails('a team of another organization', /foreign key/i, () => tx`insert into crm_contacts (name, organization_id, team_id) values ('x', ${orgB.id}, ${teamA.id})`);
+    // A row cannot point at another organization's record, even knowing its id.
+    const [custA] = await tx`insert into customers (display_name, organization_id) values ('Cust A', ${orgA.id}) returning id`;
+    await tx`insert into shipments (reference, customer_id, organization_id, team_id) values ('SHIP-A', ${custA.id}, ${orgA.id}, null)`;
+    await expectFails('a shipment of B pointing at a customer of A', /foreign key/i, () => tx`insert into shipments (reference, customer_id, organization_id) values ('SHIP-B', ${custA.id}, ${orgB.id})`);
+    await expectFails('an invoice line of B pointing at an invoice of A', /foreign key/i, async () => {
+      const [inv] = await tx`insert into invoices (customer_id, txn_date, organization_id) values (${custA.id}, current_date, ${orgA.id}) returning id`;
+      await tx`insert into invoice_lines (invoice_id, line_number, qty, unit_price, amount, organization_id, team_id) values (${inv.id}, 1, 1, 1, 1, ${orgB.id}, null)`;
+    });
+    throw ROLLBACK;
+  }).catch((e) => { if (e !== ROLLBACK) throw e; });
 }
 
 /** Inviting, changing, suspending and cancelling people keeps memberships and the audit trail in step, and loses no history. */

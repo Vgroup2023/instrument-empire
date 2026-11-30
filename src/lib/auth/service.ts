@@ -1,9 +1,9 @@
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { getDb } from '@/db/client';
-import { appUserTokens, appUsers, organizationMemberships, organizations, teamTasks } from '@/db/schema';
+import { appUserTokens, appUsers, organizationMemberships, organizations, teamMemberships, teams, teamTasks } from '@/db/schema';
 import { audit } from '@/lib/tenancy/audit';
-import { dropMemberships, syncMembership } from '@/lib/tenancy/members';
-import { wouldLeaveNoOwner } from '@/lib/tenancy/permissions';
+import { dropMemberships, principalFromMembership, syncMembership } from '@/lib/tenancy/members';
+import { wouldLeaveNoOwner, type OrgRole, type TeamRole } from '@/lib/tenancy/permissions';
 import {
   ConflictError, NotFoundError, ValidationError, asRecord, oneOf, text, uuid,
 } from '@/lib/validation';
@@ -39,6 +39,27 @@ export interface ChangeContext {
   ip: string | null;
 }
 
+type Conn = Pick<ReturnType<typeof getDb>, 'select'>;
+type Membership = { userId: string; role: string; status: string };
+
+/** The role, departments and status of a person as they stand in one organization (their membership there), on top of the account itself. */
+function overlay(base: AppUser, m: Membership | undefined, teamRows: { role: string; department: string | null }[]): AppUser {
+  if (!m) return base;
+  const p = principalFromMembership({ orgRole: m.role as OrgRole, teams: teamRows.map((t) => ({ role: t.role as TeamRole, module: t.department })) });
+  const status = base.status === 'invited' ? 'invited' : base.status === 'disabled' || m.status !== 'active' ? 'disabled' : 'active';
+  return { ...base, role: p.role, departments: p.departments, status };
+}
+
+async function orgView(conn: Conn, row: Row, organizationId: string | undefined): Promise<AppUser> {
+  const base = toUser(row);
+  if (!organizationId) return base;
+  const [m] = await conn.select({ userId: organizationMemberships.userId, role: organizationMemberships.role, status: organizationMemberships.status }).from(organizationMemberships).where(and(eq(organizationMemberships.userId, row.id), eq(organizationMemberships.organizationId, organizationId)));
+  const tr = m
+    ? await conn.select({ role: teamMemberships.role, department: teams.departmentKey }).from(teamMemberships).innerJoin(teams, eq(teams.id, teamMemberships.teamId)).where(and(eq(teamMemberships.userId, row.id), eq(teamMemberships.organizationId, organizationId)))
+    : [];
+  return overlay(base, m, tr);
+}
+
 export const INVITE_DAYS = 7;
 const RESET_HOURS = 24;
 /** After a link is made for someone, another one for them is not made for this long (stops inbox flooding and link churn). */
@@ -54,11 +75,13 @@ export async function listUsers(organizationId?: string): Promise<AppUser[]> {
   const db = getDb();
   if (!organizationId) return (await db.select().from(appUsers).orderBy(asc(appUsers.name))).map(toUser);
   const rows = await db
-    .select({ u: appUsers })
+    .select({ u: appUsers, m: { userId: organizationMemberships.userId, role: organizationMemberships.role, status: organizationMemberships.status } })
     .from(appUsers)
     .innerJoin(organizationMemberships, and(eq(organizationMemberships.userId, appUsers.id), eq(organizationMemberships.organizationId, organizationId), sql`${organizationMemberships.status} <> 'removed'`))
     .orderBy(asc(appUsers.name));
-  return rows.map((r) => toUser(r.u));
+  const tm = await db.select({ userId: teamMemberships.userId, role: teamMemberships.role, department: teams.departmentKey }).from(teamMemberships).innerJoin(teams, eq(teams.id, teamMemberships.teamId)).where(eq(teamMemberships.organizationId, organizationId));
+  // Shown the way each person stands in this organization, which can differ from how they stand in another.
+  return rows.map((r) => overlay(toUser(r.u), r.m, tm.filter((t) => t.userId === r.u.id)));
 }
 
 export async function getUser(id: string): Promise<AppUser | null> {
@@ -115,6 +138,12 @@ export interface LinkResult {
   expiresAt: string;
 }
 
+/** The person already had an account (in another organization) and was added to this one: there is no link to send. */
+export interface AddedResult {
+  user: AppUser;
+  kind: 'added';
+}
+
 async function issueToken(userId: string, kind: 'invite' | 'reset', conn?: Pick<ReturnType<typeof getDb>, 'delete' | 'insert'>): Promise<{ token: string; expiresAt: Date }> {
   const { token, hash } = newToken();
   const expiresAt = new Date(Date.now() + (kind === 'invite' ? INVITE_DAYS * 86_400_000 : RESET_HOURS * 3_600_000));
@@ -126,7 +155,9 @@ async function issueToken(userId: string, kind: 'invite' | 'reset', conn?: Pick<
 }
 
 /** Adds a person and makes their invitation link. With a context, the organization membership and the audit record are saved in the same transaction. */
-export async function inviteUser(actor: Principal & { name: string }, input: unknown, ctx?: ChangeContext): Promise<LinkResult> {
+export async function inviteUser(actor: Principal & { name: string }, input: unknown): Promise<LinkResult>;
+export async function inviteUser(actor: Principal & { name: string }, input: unknown, ctx?: ChangeContext): Promise<LinkResult | AddedResult>;
+export async function inviteUser(actor: Principal & { name: string }, input: unknown, ctx?: ChangeContext): Promise<LinkResult | AddedResult> {
   const raw = asRecord(input, 'The invitation');
   const email = emailOf(raw.email);
   const name = text(raw.name, 'Name', { max: 120 });
@@ -134,8 +165,18 @@ export async function inviteUser(actor: Principal & { name: string }, input: unk
   const departments = departmentsOf(raw.departments, role);
   if (!canManageUser(actor, null, { role, departments })) throw new ConflictError('You can not add someone with that role or in those departments.');
   return getDb().transaction(async (tx) => {
-    const [clash] = await tx.select({ id: appUsers.id }).from(appUsers).where(sql`lower(${appUsers.email}) = ${email}`);
-    if (clash) throw new ConflictError('Someone with that email already has an account.');
+    const [clash] = await tx.select().from(appUsers).where(sql`lower(${appUsers.email}) = ${email}`);
+    if (clash) {
+      // Without an organization this is the old rule: one email, one account. With one, a person who already has an account
+      // elsewhere can be added to THIS organization with the role and departments chosen here, without a new account.
+      if (!ctx) throw new ConflictError('Someone with that email already has an account.');
+      const [already] = await tx.select({ s: organizationMemberships.status }).from(organizationMemberships).where(and(eq(organizationMemberships.userId, clash.id), eq(organizationMemberships.organizationId, ctx.organizationId)));
+      if (already && already.s !== 'removed') throw new ConflictError('Someone with that email already has an account.');
+      if (clash.status === 'disabled') throw new ConflictError('That account is turned off. Turn it back on first.');
+      await syncMembership(tx, ctx.organizationId, { id: clash.id, role, departments, status: 'active' }, ctx.actorId);
+      await audit(tx, { organizationId: ctx.organizationId, actorId: ctx.actorId, action: 'member.added', targetType: 'user', targetId: clash.id, ipAddress: ctx.ip, metadata: { email, role, departments, existingAccount: true } });
+      return { user: await orgView(tx, clash, ctx.organizationId), kind: 'added' as const };
+    }
     const [row] = await tx.insert(appUsers).values({ email, name, role, departments, status: 'invited', invitedBy: actor.name }).returning();
     if (ctx) {
       await syncMembership(tx, ctx.organizationId, toUser(row), ctx.actorId);
@@ -157,7 +198,8 @@ export async function updateUser(actor: Principal & { id?: string | null }, id: 
   return getDb().transaction(async (tx) => {
     const [before] = await tx.select().from(appUsers).where(eq(appUsers.id, id));
     if (!before) throw new NotFoundError('That person was not found.');
-    const cur = toUser(before);
+    // With an organization, "current" is how the person stands in THAT organization (their membership), not the role stored on the account.
+    const cur = await orgView(tx, before, ctx?.organizationId);
     const role = raw.role === undefined ? cur.role : oneOf(raw.role, 'Role', ROLE_KEYS);
     const departments = raw.departments === undefined && (role === cur.role) ? cur.departments : departmentsOf(raw.departments ?? cur.departments, role);
     const status = raw.status === undefined ? cur.status : oneOf(raw.status, 'Status', ['active', 'disabled'] as const);
@@ -167,18 +209,24 @@ export async function updateUser(actor: Principal & { id?: string | null }, id: 
       throw new ConflictError(actor.id === id ? 'You can not change your own role or access.' : 'You can not change that person.');
     }
     if (cur.role === 'owner' && (role !== 'owner' || status === 'disabled')) {
-      const owners = await tx.select({ id: appUsers.id }).from(appUsers).where(and(eq(appUsers.role, 'owner'), eq(appUsers.status, 'active')));
-      if (wouldLeaveNoOwner(owners.map((o) => ({ userId: o.id, orgRole: 'org_owner' as const, status: 'active' as const })), { userId: id, status: 'suspended' })) throw new ConflictError('There must always be at least one active owner.');
+      // The owners of this organization (or, without an organization, of the whole account list).
+      const owners = ctx
+        ? (await tx.select({ id: organizationMemberships.userId }).from(organizationMemberships).where(and(eq(organizationMemberships.organizationId, ctx.organizationId), eq(organizationMemberships.role, 'org_owner'), eq(organizationMemberships.status, 'active')))).map((o) => o.id)
+        : (await tx.select({ id: appUsers.id }).from(appUsers).where(and(eq(appUsers.role, 'owner'), eq(appUsers.status, 'active')))).map((o) => o.id);
+      if (wouldLeaveNoOwner(owners.map((o) => ({ userId: o, orgRole: 'org_owner' as const, status: 'active' as const })), { userId: id, status: 'suspended' })) throw new ConflictError('There must always be at least one active owner.');
     }
     if (status === 'active' && !before.passwordHash) throw new ConflictError('They have not accepted their invitation yet.');
-    const patch: Partial<typeof appUsers.$inferInsert> = { name, role, departments, updatedAt: new Date() };
+    // Does the person belong to any other organization? Then their account-wide settings (the role kept on the account, and
+    // whether the account can sign in at all) are not changed by what happens in this one.
+    const elsewhere = ctx ? (await tx.select({ o: organizationMemberships.organizationId }).from(organizationMemberships).where(and(eq(organizationMemberships.userId, id), sql`${organizationMemberships.organizationId} <> ${ctx.organizationId}`, eq(organizationMemberships.status, 'active')))).length > 0 : false;
+    const patch: Partial<typeof appUsers.$inferInsert> = elsewhere ? { name, updatedAt: new Date() } : { name, role, departments, updatedAt: new Date() };
     const accessChanged = role !== cur.role || departments.join() !== cur.departments.join();
-    if (status !== cur.status) {
+    if (status !== cur.status && !elsewhere) {
       patch.status = status;
       // Disabling or changing access signs them out everywhere (within about half a minute).
-      patch.sessionVersion = cur.sessionVersion + 1;
-    } else if (accessChanged) {
-      patch.sessionVersion = cur.sessionVersion + 1;
+      patch.sessionVersion = before.sessionVersion + 1;
+    } else if (accessChanged && !elsewhere) {
+      patch.sessionVersion = before.sessionVersion + 1;
     }
     const [row] = await tx.update(appUsers).set(patch).where(eq(appUsers.id, id)).returning();
 
@@ -199,14 +247,14 @@ export async function updateUser(actor: Principal & { id?: string | null }, id: 
       }
     }
     if (ctx) {
-      await syncMembership(tx, ctx.organizationId, toUser(row), ctx.actorId);
+      await syncMembership(tx, ctx.organizationId, { id, role, departments, status }, ctx.actorId);
       const base = { organizationId: ctx.organizationId, actorId: ctx.actorId, targetType: 'user', targetId: id, ipAddress: ctx.ip };
       if (suspending) await audit(tx, { ...base, action: 'member.suspended', metadata: { email: cur.email, reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 300) : undefined, tasksReassigned: reassigned, reassignedTo: raw.reassignTo || undefined } });
       else if (reactivating) await audit(tx, { ...base, action: 'member.reactivated', metadata: { email: cur.email } });
       if (accessChanged) await audit(tx, { ...base, action: 'member.role_changed', metadata: { email: cur.email, from: { role: cur.role, departments: cur.departments }, to: { role, departments } } });
       if (name !== cur.name) await audit(tx, { ...base, action: 'member.renamed', metadata: { from: cur.name, to: name } });
     }
-    return toUser(row);
+    return orgView(tx, row, ctx?.organizationId);
   });
 }
 

@@ -14,13 +14,17 @@ async function livePrincipal(request: NextRequest, token: string, claims: Sessio
   const fromCookie: Principal = { role: claims.role ?? 'owner', departments: claims.depts ?? [] };
   // Signed in within the last half minute: the sign-in itself just checked the account, so there is nothing newer to
   // learn from the server. This also saves the first page after sign-in from waiting on a server that is still waking.
-  if (typeof claims.ts === 'number' && Date.now() - claims.ts >= 0 && Date.now() - claims.ts < LIVE_TTL_MS) return fromCookie;
-  const key = token.slice(-40);
+  // (Not when they have chosen an organization: the cookie's role is the one from their default organization.)
+  const chosenOrg = request.cookies.get('ac_active_org')?.value;
+  if (!chosenOrg && typeof claims.ts === 'number' && Date.now() - claims.ts >= 0 && Date.now() - claims.ts < LIVE_TTL_MS) return fromCookie;
+  // Which organization they are working in decides their role, so it is part of what is remembered.
+  const activeOrg = request.cookies.get('ac_active_org')?.value ?? '';
+  const key = `${token.slice(-40)}:${activeOrg}`;
   const hit = live.get(key);
   if (hit && Date.now() - hit.at < LIVE_TTL_MS) return hit.value;
   let value: Principal | null = fromCookie;
   try {
-    const res = await fetch(new URL('/api/auth/session', request.url), { headers: { 'x-session-token': token }, cache: 'no-store', signal: AbortSignal.timeout(2500) });
+    const res = await fetch(new URL('/api/auth/session', request.url), { headers: { 'x-session-token': token, 'x-active-org': activeOrg }, cache: 'no-store', signal: AbortSignal.timeout(2500) });
     if (res.ok) {
       const body = (await res.json()) as { valid?: boolean; role?: Principal['role']; depts?: Principal['departments'] };
       value = body.valid ? { role: body.role ?? fromCookie.role, departments: body.depts ?? fromCookie.departments } : null;

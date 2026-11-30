@@ -8,7 +8,7 @@ import { clientIp, redact } from '../../src/lib/tenancy/audit';
 import { buildMembership, loadMembership, withTenant } from '../../src/lib/tenancy/context';
 import { currentScope, runAsOrganization, runAsSystem, settingsFor } from '../../src/lib/tenancy/scope';
 import { auditCsv, listAuditTrail, parseAuditFilters } from '../../src/lib/tenancy/auditQuery';
-import { membershipPlan } from '../../src/lib/tenancy/members';
+import { membershipPlan, principalFromMembership } from '../../src/lib/tenancy/members';
 import { actionFor, decide, guarded, permissionFor, tenancyMode } from '../../src/lib/tenancy/guard';
 import { GLOBAL_TABLES, TENANT_TABLES } from '../../src/lib/tenancy/tables';
 
@@ -112,6 +112,19 @@ async function main() {
   assert.deepEqual(membershipPlan({ role: 'manager', departments: ['sales', 'finance'], status: 'active' }).teams, [{ department: 'finance', role: 'team_lead' }, { department: 'sales', role: 'team_lead' }]);
   assert.deepEqual(membershipPlan({ role: 'viewer', departments: ['people'], status: 'active' }).teams, [{ department: 'people', role: 'viewer' }]);
   assert.equal(membershipPlan({ role: 'member', departments: ['finance'], status: 'disabled' }).status, 'suspended');
+  // ---- the page-level role a membership stands for (the reverse mapping) ----
+  assert.deepEqual(principalFromMembership({ orgRole: 'org_owner', teams: [] }), { role: 'owner', departments: [] });
+  assert.deepEqual(principalFromMembership({ orgRole: 'it_admin', teams: [] }), { role: 'admin', departments: [] });
+  assert.deepEqual(principalFromMembership({ orgRole: 'employee', teams: [{ role: 'team_lead', module: 'sales' }, { role: 'editor', module: 'finance' }] }), { role: 'manager', departments: ['finance', 'sales'] });
+  assert.deepEqual(principalFromMembership({ orgRole: 'employee', teams: [{ role: 'viewer', module: 'people' }] }), { role: 'viewer', departments: ['people'] });
+  assert.deepEqual(principalFromMembership({ orgRole: 'employee', teams: [] }), { role: 'viewer', departments: [] });
+  assert.deepEqual(principalFromMembership({ orgRole: 'billing_admin', teams: [] }), { role: 'viewer', departments: ['finance'] });
+  // Going out and back gives the same standing for every account the old rules could express.
+  for (const [role, departments] of [['owner', []], ['admin', []], ['manager', ['sales', 'finance']], ['member', ['people']], ['viewer', ['operations']]] as const) {
+    const plan = membershipPlan({ role, departments, status: 'active' });
+    const back = principalFromMembership({ orgRole: plan.orgRole, teams: plan.teams.map((t) => ({ role: t.role, module: t.department })) });
+    assert.equal(back.role, role); assert.deepEqual(back.departments, [...departments].sort((a, b) => ['finance', 'sales', 'operations', 'people', 'admin'].indexOf(a) - ['finance', 'sales', 'operations', 'people', 'admin'].indexOf(b)) as never);
+  }
   // ---- audit trail filters and export ----
   const pf = parseAuditFilters(new URLSearchParams({ action: 'member.', actor: 'not-a-uuid', from: '2026-01-05', to: '2026-01-06', limit: '99999', target: "x'; drop table" }));
   assert.equal(pf.action, 'member.'); assert.equal(pf.actorId, undefined); assert.equal(pf.targetType, undefined);
@@ -258,6 +271,8 @@ async function integrityChecks(admin: postgres.Sql) {
       const [inv] = await tx`insert into invoices (customer_id, txn_date, organization_id) values (${custA.id}, current_date, ${orgA.id}) returning id`;
       await tx`insert into invoice_lines (invoice_id, line_number, qty, unit_price, amount, organization_id, team_id) values (${inv.id}, 1, 1, 1, 1, ${orgB.id}, null)`;
     });
+    // With more than one organization, a row that names none is refused instead of landing in the first one.
+    await expectFails('a row with no organization when there are two', /null value|not-null/i, () => tx`insert into customers (display_name) values ('nowhere')`);
     throw ROLLBACK;
   }).catch((e) => { if (e !== ROLLBACK) throw e; });
 }
@@ -279,7 +294,7 @@ async function memberLifecycle(admin: postgres.Sql) {
   try {
     await admin`insert into organization_memberships (user_id, organization_id, role) values (${ownerId}, ${org.id}, 'org_owner')`;
     // Invite: account, membership, team memberships and the audit row appear together.
-    const inv = await inviteUser(ownerPrincipal, { name: 'Pat', email: `pat-${stamp}@example.com`, role: 'member', departments: ['finance'] }, ctx);
+    const inv = (await inviteUser(ownerPrincipal, { name: 'Pat', email: `pat-${stamp}@example.com`, role: 'member', departments: ['finance'] }, ctx)) as import('../../src/lib/auth/service').LinkResult;
     mails.push(`pat-${stamp}@example.com`);
     const pat = inv.user.id;
     assert.deepEqual(await members(pat), { role: 'employee', status: 'active', s: null });
@@ -317,11 +332,41 @@ async function memberLifecycle(admin: postgres.Sql) {
     // The last owner can not be suspended or demoted.
     await assert.rejects(() => updateUser({ ...ownerPrincipal, id: 'someone-else' } as never, ownerId, { status: 'disabled' }, ctx), /at least one active owner|can not change/);
     // Cancelling an invitation removes the memberships and says so.
-    const inv2 = await inviteUser(ownerPrincipal, { name: 'Lee', email: `lee-${stamp}@example.com`, role: 'viewer', departments: ['sales'] }, ctx);
+    const inv2 = (await inviteUser(ownerPrincipal, { name: 'Lee', email: `lee-${stamp}@example.com`, role: 'viewer', departments: ['sales'] }, ctx)) as import('../../src/lib/auth/service').LinkResult;
     mails.push(`lee-${stamp}@example.com`);
     await removeInvitation(ownerPrincipal, inv2.user.id, ctx);
     assert.equal((await admin`select count(*)::int as n from organization_memberships where user_id = ${inv2.user.id}`)[0].n, 0);
     assert.equal((await trail('invite.cancelled', inv2.user.id)).length, 1);
+    // A person with an account in one organization can be added to a second one, with a different role there.
+    const [orgY] = await admin`insert into organizations (name, slug) values ('Second Co', ${'sc-' + stamp}) returning id`;
+    try {
+      await admin`insert into teams (organization_id, name, department_key) values (${orgY.id}, 'Sales Y', 'sales'), (${orgY.id}, 'Finance Y', 'finance')`;
+      const ctxY = { organizationId: orgY.id as string, actorId: ownerId, ip: null };
+      await admin`insert into organization_memberships (user_id, organization_id, role) values (${ownerId}, ${orgY.id}, 'org_owner')`;
+      const { listUsers } = await import('../../src/lib/auth/service');
+      const added = await inviteUser(ownerPrincipal, { name: 'Pat', email: `pat-${stamp}@example.com`, role: 'viewer', departments: ['sales'] }, ctxY);
+      assert.equal(added.kind, 'added', 'an existing account is added, not duplicated');
+      assert.equal((await admin`select count(*)::int as n from app_users where lower(email) = ${`pat-${stamp}@example.com`}`)[0].n, 1);
+      const inA = (await listUsers(org.id)).find((u) => u.id === pat), inY = (await listUsers(orgY.id)).find((u) => u.id === pat);
+      assert.deepEqual([inA?.role, inA?.departments], ['manager', ['finance', 'sales']], 'in the first organization they are still a manager of finance and sales');
+      assert.deepEqual([inY?.role, inY?.departments], ['viewer', ['sales']], 'in the second they are a view-only sales person');
+      await assert.rejects(() => inviteUser(ownerPrincipal, { name: 'Pat', email: `pat-${stamp}@example.com`, role: 'viewer', departments: ['sales'] }, ctxY), /already has an account/);
+      // Suspending them in the second organization leaves the first untouched, and the account itself still works.
+      await updateUser(ownerPrincipal, pat, { status: 'disabled' }, ctxY);
+      assert.equal((await admin`select status from organization_memberships where user_id = ${pat} and organization_id = ${orgY.id}`)[0].status, 'suspended');
+      assert.equal((await admin`select status from organization_memberships where user_id = ${pat} and organization_id = ${org.id}`)[0].status, 'active');
+      assert.equal((await admin`select status from app_users where id = ${pat}`)[0].status, 'active', 'the account is not turned off for everyone');
+      assert.ok(can(await loadMembership(pat, org.id), 'invoice:read', { organizationId: org.id }));
+      assert.ok(!can(await loadMembership(pat, orgY.id), 'crm:read', { organizationId: orgY.id }));
+      // A role change in the second organization does not rewrite the first.
+      await updateUser(ownerPrincipal, ownerId, { name: 'boss' }, ctxY);
+      assert.deepEqual((await listUsers(org.id)).find((u) => u.id === pat)?.departments, ['finance', 'sales']);
+    } finally {
+      await admin`delete from team_memberships where organization_id = ${orgY.id}`;
+      await admin`delete from organization_memberships where organization_id = ${orgY.id}`;
+      await admin`delete from teams where organization_id = ${orgY.id}`;
+      await admin`delete from organizations where id = ${orgY.id}`;
+    }
     // The trail lists this organization's rows, newest first, and nobody else's.
     const [orgX] = await admin`insert into organizations (name, slug) values ('Trail X', ${'tx-' + stamp}) returning id`;
     await admin`insert into audit_logs (organization_id, action, target_type) values (${orgX.id}, 'secret.action', 'x')`;

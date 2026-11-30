@@ -129,12 +129,15 @@ export function needFor(pathname: string): Need | null {
 }
 
 const READ_ONLY = new Set(['GET', 'HEAD', 'OPTIONS']);
+// Choosing which organization or team you are working in changes nothing about the data, so a view-only person may do it
+// (otherwise someone who is view-only in one organization could never switch back out of it).
+const VIEWER_MAY_POST = new Set(['/api/auth/context']);
 export const isOwnerOrAdmin = (p: Principal) => p.role === 'owner' || p.role === 'admin';
 
 /** May this person open this page or call this endpoint with this method? */
 export function canAccess(p: Principal, pathname: string, method = 'GET'): boolean {
   if (isOwnerOrAdmin(p)) return true;
-  if (p.role === 'viewer' && !READ_ONLY.has(method.toUpperCase())) return false;
+  if (p.role === 'viewer' && !READ_ONLY.has(method.toUpperCase()) && !VIEWER_MAY_POST.has(pathname.replace(/\/+$/, ''))) return false;
   const need = needFor(pathname);
   if (need === null) return false;
   if (need === 'all') return true;

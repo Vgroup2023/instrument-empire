@@ -19,7 +19,8 @@ export async function GET() {
   try {
     const ctx = await getTenantContext();
     if (!ctx) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
-    const orgs = ctx.user.id ? await listOrganizations(ctx.user.id) : [];
+    // Looking up which organizations a person belongs to is done as a lookup: it must see all of theirs, not only the current one.
+    const orgs = ctx.user.id ? await runAsSystem(() => listOrganizations(ctx.user.id!)) : [];
     const ids = ctx.membership.teams.map((t) => t.teamId);
     const names = ids.length ? await getDb().select({ id: teams.id, name: teams.name }).from(teams).where(inArray(teams.id, ids)) : [];
     const orgName = orgs.find((o) => o.id === ctx.organizationId)?.name ?? null;
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
     if (!ctx.user.id) return NextResponse.json({ error: 'Sign in with your own account to switch.' }, { status: 409 });
     const raw = asRecord(await readJson(request), 'The switch');
     const orgId = raw.organizationId === undefined ? ctx.organizationId : String(raw.organizationId);
-    const membership = orgId === ctx.organizationId ? ctx.membership : await loadMembership(ctx.user.id, orgId);
+    const membership = orgId === ctx.organizationId ? ctx.membership : await runAsSystem(() => loadMembership(ctx.user.id!, orgId));
     if (!membership || membership.status !== 'active') return NextResponse.json({ error: 'You do not belong to that organization.' }, { status: 403 });
     let teamId: string | null = null;
     if (raw.teamId !== undefined && raw.teamId !== null && raw.teamId !== '') {

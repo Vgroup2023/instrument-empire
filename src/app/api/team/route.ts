@@ -32,6 +32,7 @@ async function handlePOST(request: NextRequest) {
     if (!me) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (me.legacy) return NextResponse.json({ error: 'Create your own owner account first (the box at the top of this page), then add people.' }, { status: 409 });
     const result = await inviteUser({ ...me, name: me.name }, await readJson(request), await changeContext(request));
+    if (result.kind === 'added') return NextResponse.json({ user: result.user, added: true });
     const link = inviteLink(request, result.token);
     const emailed = await sendInviteEmail(result.user.email, result.user.name, me.name, link, result.kind);
     return NextResponse.json({ user: result.user, link, emailed, expiresAt: result.expiresAt });

@@ -9,6 +9,7 @@ import type { Tx } from '@/lib/accounting/entryRules';
 // instant cannot be handed the same number, and a rolled-back save leaves no
 // gap. (The old way counted the rows, which repeated numbers after any delete.)
 // A milestone invoice such as INV-0007-M1 counts toward INV-0007.
+// Numbers run separately in each organization (default_org_id() is the organization the statement runs for).
 
 export type DocKind = 'invoice' | 'estimate' | 'bill' | 'expense' | 'rfq';
 
@@ -32,7 +33,7 @@ export async function nextDocNumber(tx: Tx, kind: DocKind, prefix: string): Prom
   const column = sql.raw(COLUMNS[kind]);
   const pattern = `^${prefix}-([0-9]+)`;
   const rows = await tx.execute<{ next: string }>(
-    sql`select coalesce(max((substring(${column} from ${pattern}))::bigint), 0) + 1 as next from ${table}`,
+    sql`select coalesce(max((substring(${column} from ${pattern}))::bigint), 0) + 1 as next from ${table} where organization_id = default_org_id()`,
   );
   const next = Number(rows[0]?.next ?? 1);
   return `${prefix}-${String(next).padStart(4, '0')}`;

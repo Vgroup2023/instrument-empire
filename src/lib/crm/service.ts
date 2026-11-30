@@ -752,7 +752,7 @@ export async function setTarget(input: unknown, actor: string): Promise<Target[]
   } else {
     const amount = money(raw, 'Target');
     await db.insert(crmTargets).values({ period, owner, amount: String(amount), setBy: actor })
-      .onConflictDoUpdate({ target: [crmTargets.period, crmTargets.owner], set: { amount: String(amount), setBy: actor, updatedAt: new Date() } });
+      .onConflictDoUpdate({ target: [crmTargets.organizationId, crmTargets.period, crmTargets.owner], set: { amount: String(amount), setBy: actor, updatedAt: new Date() } });
   }
   return listTargets(period);
 }

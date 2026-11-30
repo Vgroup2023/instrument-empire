@@ -67,7 +67,7 @@ export async function enqueueAlert(a: NewAlert): Promise<{ id: string | null; cr
       dedupeKey: a.dedupeKey.slice(0, 200), kind: a.kind, severity: a.severity, title: a.title.slice(0, 200), body: (a.body ?? '').slice(0, 1000),
       business: a.business ?? null, contactId: a.contactId ?? null, dealId: a.dealId ?? null,
     })
-    .onConflictDoNothing({ target: crmAlerts.dedupeKey })
+    .onConflictDoNothing({ target: [crmAlerts.organizationId, crmAlerts.dedupeKey] })
     .returning({ id: crmAlerts.id });
   return { id: row?.id ?? null, created: Boolean(row) };
 }

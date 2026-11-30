@@ -198,7 +198,7 @@ export async function persistFindings(agent: FindingAgent, findings: Finding[]) 
         action: f.action ?? null,
       })
       .onConflictDoUpdate({
-        target: agentFindings.dedupeKey,
+        target: [agentFindings.organizationId, agentFindings.dedupeKey],
         // Status stays as the user left it, except a resolved finding that
         // reappears is reopened because the underlying problem is back.
         set: {

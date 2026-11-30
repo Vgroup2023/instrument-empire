@@ -75,7 +75,7 @@ export async function savePaySettings(input: unknown): Promise<PaySettings> {
     sutaWageBase: String(sutaWageBase),
     updatedAt: new Date(),
   };
-  await getDb().insert(payrollSettings).values({ id: 1, ...values }).onConflictDoUpdate({ target: payrollSettings.id, set: values });
+  await getDb().insert(payrollSettings).values({ id: 1, ...values }).onConflictDoUpdate({ target: [payrollSettings.organizationId, payrollSettings.id], set: values });
   return getPaySettings();
 }
 

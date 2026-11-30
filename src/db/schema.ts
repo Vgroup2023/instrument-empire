@@ -12,6 +12,7 @@ import {
   jsonb,
   uniqueIndex,
   index,
+  primaryKey,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -376,7 +377,7 @@ export const payrollEmployees = pgTable(
   pinLockedUntil: timestamp('pin_locked_until', { withTimezone: true }),
   ...timestamps,
   },
-  (t) => [uniqueIndex('ux_payroll_employees_staff_code').on(t.staffCode)],
+  (t) => [uniqueIndex('ux_payroll_employees_staff_code').on(t.organizationId, t.staffCode)],
 );
 
 // ---------------------------------------------------------------------------
@@ -581,14 +582,14 @@ export const agentFindings = pgTable('agent_findings', {
   detail: text('detail').notNull(),
   shipmentId: uuid('shipment_id').references(() => shipments.id, { onDelete: 'cascade' }),
   // Stable key so a repeat run updates the same finding instead of duplicating it.
-  dedupeKey: text('dedupe_key').notNull().unique(),
+  dedupeKey: text('dedupe_key').notNull(),
   // Which team owns the follow-up: customs, compliance, shipping, logistics, warehouse or accounts.
   department: text('department').notNull().default('customs'),
   // Optional one-click action, e.g. { type: 'apply_hts', lineId, htsCode } or { type: 'link', href }.
   action: jsonb('action').$type<Record<string, string> | null>(),
   status: agentFindingStatusEnum('status').notNull().default('open'),
   ...timestamps,
-});
+}, (t) => [uniqueIndex('agent_findings_dedupe_key_unique').on(t.organizationId, t.dedupeKey)]);
 
 export const agentRuns = pgTable('agent_runs', {
     organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
@@ -630,7 +631,7 @@ export const orders = pgTable('orders', {
     organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
     teamId: uuid('team_id').default(sql`default_team_id('operations')`),
   id: uuid('id').primaryKey().defaultRandom(),
-  orderNumber: text('order_number').notNull().unique(),
+  orderNumber: text('order_number').notNull(),
   channel: text('channel').notNull().default('manual'),
   status: orderStatusEnum('status').notNull().default('received'),
   customerId: uuid('customer_id').references(() => customers.id),
@@ -655,7 +656,7 @@ export const orders = pgTable('orders', {
   shippedAt: timestamp('shipped_at', { withTimezone: true }),
   deliveredAt: timestamp('delivered_at', { withTimezone: true }),
   ...timestamps,
-});
+}, (t) => [uniqueIndex('orders_order_number_unique').on(t.organizationId, t.orderNumber)]);
 
 export const orderLines = pgTable('order_lines', {
     organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
@@ -771,7 +772,7 @@ export const rfqStatusEnum = pgEnum('rfq_status', [
 export const quoteSettings = pgTable('quote_settings', {
     organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
     teamId: uuid('team_id').default(sql`default_team_id('sales')`),
-  id: integer('id').primaryKey().default(1),
+  id: integer('id').default(1).notNull(),
   targetMarginPct: numeric('target_margin_pct', { precision: 6, scale: 2 }).notNull().default('28'),
   overheadPct: numeric('overhead_pct', { precision: 6, scale: 2 }).notNull().default('12'),
   scrapPct: numeric('scrap_pct', { precision: 6, scale: 2 }).notNull().default('5'),
@@ -783,7 +784,7 @@ export const quoteSettings = pgTable('quote_settings', {
   // Certifications the shop actually holds, e.g. ISO 9001:2015, AS9100D.
   certifications: jsonb('certifications').$type<string[]>().notNull().default([]),
   ...timestamps,
-});
+}, (t) => [primaryKey({ columns: [t.organizationId, t.id] })]);
 
 export const materialPrices = pgTable('material_prices', {
     organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
@@ -1087,7 +1088,7 @@ export const timeOffRequests = pgTable(
 export const workforceSettings = pgTable('workforce_settings', {
     organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
     teamId: uuid('team_id').default(sql`default_team_id('people')`),
-  id: integer('id').primaryKey().default(1),
+  id: integer('id').default(1).notNull(),
   /** CMS certification number (CCN), used as facilityId in the PBJ file. */
   facilityId: text('facility_id'),
   stateCode: text('state_code'),
@@ -1097,7 +1098,7 @@ export const workforceSettings = pgTable('workforce_settings', {
   mealDeductMinutes: integer('meal_deduct_minutes').notNull().default(30),
   mealThresholdHours: numeric('meal_threshold_hours', { precision: 4, scale: 2 }).notNull().default('6'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [primaryKey({ columns: [t.organizationId, t.id] })]);
 
 // ---------------------------------------------------------------------------
 // Payroll runs. A run pays a set of employees for a pay period. Items hold every figure on the pay stub, stored as
@@ -1134,7 +1135,7 @@ export const payrollProfiles = pgTable('payroll_profiles', {
 export const payrollSettings = pgTable('payroll_settings', {
     organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
     teamId: uuid('team_id').default(sql`default_team_id('people')`),
-  id: integer('id').primaryKey().default(1),
+  id: integer('id').default(1).notNull(),
   frequency: text('frequency').notNull().default('biweekly'),
   wagesAccountId: uuid('wages_account_id').references(() => accounts.id),
   employerTaxAccountId: uuid('employer_tax_account_id').references(() => accounts.id),
@@ -1145,7 +1146,7 @@ export const payrollSettings = pgTable('payroll_settings', {
   sutaRate: numeric('suta_rate', { precision: 6, scale: 3 }).notNull().default('0'),
   sutaWageBase: numeric('suta_wage_base', { precision: 14, scale: 2 }).notNull().default('0'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [primaryKey({ columns: [t.organizationId, t.id] })]);
 
 export const payRuns = pgTable(
   'pay_runs',
@@ -1308,7 +1309,7 @@ export const crmActivities = pgTable(
     ...timestamps,
   },
   (t) => [
-    uniqueIndex('ux_crm_activities_external').on(t.externalId).where(sql`external_id is not null`),
+    uniqueIndex('ux_crm_activities_external').on(t.organizationId, t.externalId).where(sql`external_id is not null`),
     index('ix_crm_activities_deal').on(t.dealId),
     index('ix_crm_activities_contact').on(t.contactId),
     index('ix_crm_activities_created').on(t.createdAt),
@@ -1359,7 +1360,7 @@ export const crmReports = pgTable(
     emailedAt: timestamp('emailed_at', { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [uniqueIndex('ux_crm_reports_period').on(t.kind, t.period)],
+  (t) => [uniqueIndex('ux_crm_reports_period').on(t.organizationId, t.kind, t.period)],
 );
 
 /** A monthly sales target: for the whole team (owner is empty) or for one person, so progress can be shown against it. */
@@ -1377,7 +1378,7 @@ export const crmTargets = pgTable(
     setBy: text('set_by'),
     ...timestamps,
   },
-  (t) => [uniqueIndex('ux_crm_targets_period_owner').on(t.period, t.owner)],
+  (t) => [uniqueIndex('ux_crm_targets_period_owner').on(t.organizationId, t.period, t.owner)],
 );
 
 /**
@@ -1409,7 +1410,7 @@ export const crmAlerts = pgTable(
     sentAt: timestamp('sent_at', { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [uniqueIndex('ux_crm_alerts_dedupe').on(t.dedupeKey), index('ix_crm_alerts_status').on(t.status, t.createdAt)],
+  (t) => [uniqueIndex('ux_crm_alerts_dedupe').on(t.organizationId, t.dedupeKey), index('ix_crm_alerts_status').on(t.status, t.createdAt)],
 );
 
 // ---------------------------------------------------------------------------
@@ -1485,7 +1486,7 @@ export const teamTasks = pgTable(
     ...timestamps,
   },
   (t) => [
-    uniqueIndex('ux_team_tasks_source').on(t.source).where(sql`${t.source} is not null`),
+    uniqueIndex('ux_team_tasks_source').on(t.organizationId, t.source).where(sql`${t.source} is not null`),
     index('ix_team_tasks_open').on(t.status, t.toDepartment),
     index('ix_team_tasks_user').on(t.toUserId, t.status),
   ],

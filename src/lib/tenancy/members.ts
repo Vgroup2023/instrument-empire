@@ -70,3 +70,20 @@ export async function dropMemberships(tx: Tx, organizationId: string, userId: st
   await tx.delete(teamMemberships).where(and(eq(teamMemberships.userId, userId), eq(teamMemberships.organizationId, organizationId)));
   await tx.delete(organizationMemberships).where(and(eq(organizationMemberships.userId, userId), eq(organizationMemberships.organizationId, organizationId)));
 }
+
+/**
+ * Pure: the role and departments the page-level rules (the sign-in gate, the menu, the Team page) understand, taken from a
+ * person's standing in the organization they are working in. This is the reverse of membershipPlan. The old rules have one
+ * role per person, so a person with different roles in different teams gets the most capable of them here; the finer
+ * per-team rules (can() on every guarded route) still apply on top.
+ */
+export function principalFromMembership(m: { orgRole: OrgRole; teams: readonly { role: TeamRole; module: string | null }[] }): { role: RoleKey; departments: DepartmentKey[] } {
+  if (m.orgRole === 'org_owner') return { role: 'owner', departments: [] };
+  if (m.orgRole === 'it_admin') return { role: 'admin', departments: [] };
+  const departments = DEPARTMENT_KEYS.filter((d) => m.teams.some((t) => t.module === d));
+  const roles = m.teams.map((t) => t.role);
+  // A billing administrator works with the finance side without being able to change it here.
+  if (m.orgRole === 'billing_admin') return { role: 'viewer', departments: departments.includes('finance') ? departments : ['finance', ...departments] };
+  const role: RoleKey = roles.includes('team_lead') ? 'manager' : roles.includes('editor') ? 'member' : 'viewer';
+  return { role, departments };
+}

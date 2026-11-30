@@ -169,6 +169,7 @@ function PersonDialog({ me, person, onClose, onSaved }: {
   const [depts, setDepts] = useState<DepartmentKey[]>(person?.departments ?? (me.role === 'manager' ? me.departments : []));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { notify } = useToast();
   const wide = role === 'owner' || role === 'admin';
   const roles = ROLES.filter((r) => canManageUser(me, person ? { role: person.role, departments: person.departments, isSelf: false } : null, { role: r.key, departments: depts.length ? depts : me.departments }));
   const deptChoices = DEPARTMENTS.filter((d) => me.role === 'owner' || me.role === 'admin' || me.departments.includes(d.key));
@@ -182,8 +183,10 @@ function PersonDialog({ me, person, onClose, onSaved }: {
         await call(`/api/team/${person.id}`, 'PATCH', { name, role, departments });
         await onSaved();
       } else {
-        const r = await call<{ link: string; emailed: boolean }>('/api/team', 'POST', { name, email, role, departments });
-        await onSaved({ name, link: r.link, emailed: r.emailed });
+        const r = await call<{ link?: string; emailed?: boolean; added?: boolean }>('/api/team', 'POST', { name, email, role, departments });
+        // A person who already has an account elsewhere is simply added to this organization: no link to send.
+        if (r.added || !r.link) { notify(`${name} was added to this organization. They already have an account, so they can switch to it from the top bar.`); await onSaved(); return; }
+        await onSaved({ name, link: r.link, emailed: Boolean(r.emailed) });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'That did not work.');

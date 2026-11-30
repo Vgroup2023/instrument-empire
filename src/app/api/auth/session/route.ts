@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyPayload } from '@/lib/crypto';
 import { legacyAllowed } from '@/lib/auth/current';
 import { getUser } from '@/lib/auth/service';
+import { listOrganizations, loadMembership } from '@/lib/tenancy/context';
+import { principalFromMembership } from '@/lib/tenancy/members';
+import { runAsSystem } from '@/lib/tenancy/scope';
 import type { SessionClaims } from '@/lib/session';
 
 export const runtime = 'nodejs';
@@ -21,9 +24,17 @@ export async function GET(request: NextRequest) {
   if (!claims?.ok || (claims.exp !== undefined && claims.exp < Date.now())) return none;
   try {
     if (claims.uid) {
-      const u = await getUser(claims.uid);
+      const u = await runAsSystem(() => getUser(claims.uid!));
       if (!u || u.status !== 'active' || u.sessionVersion !== claims.sv) return none;
-      return NextResponse.json({ valid: true, role: u.role, depts: u.departments }, { headers: { 'Cache-Control': 'no-store' } });
+      // The role and departments are the ones the person holds in the organization they are working in right now (the gate
+      // passes along which one that is). A cookie naming an organization they do not belong to is ignored.
+      const wanted = request.headers.get('x-active-org') ?? '';
+      const mine = await runAsSystem(() => listOrganizations(u.id));
+      const org = mine.find((o) => o.id === wanted) ?? mine[0];
+      const membership = org ? await runAsSystem(() => loadMembership(u.id, org.id)) : null;
+      if (!membership || membership.status !== 'active') return none;
+      const p = principalFromMembership(membership);
+      return NextResponse.json({ valid: true, role: p.role, depts: p.departments }, { headers: { 'Cache-Control': 'no-store' } });
     }
     const { allowed, anyUsers } = await legacyAllowed();
     return allowed ? NextResponse.json({ valid: true, role: anyUsers ? 'admin' : 'owner', depts: [] }, { headers: { 'Cache-Control': 'no-store' } }) : none;

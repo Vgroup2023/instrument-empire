@@ -4,7 +4,8 @@ import { and, asc, eq } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 import { getDb } from '@/db/client';
 import { organizationMemberships, organizations, teamMemberships, teams } from '@/db/schema';
-import { getCurrentUser, type SessionUser } from '@/lib/auth/current';
+import { getAccountUser, type SessionUser } from '@/lib/auth/current';
+import { principalFromMembership } from './members';
 import { runAsSystem } from './scope';
 import { MODULES, type Membership, type ModuleKey, type OrgRole, type TeamRole } from './permissions';
 
@@ -87,7 +88,7 @@ const activeOrgFromCookie = () => cookieId(ACTIVE_ORG_COOKIE);
 export const getTenantContext = cache((): Promise<TenantContext | null> => runAsSystem(readTenantContext));
 
 async function readTenantContext(): Promise<TenantContext | null> {
-  const user = await getCurrentUser();
+  const user = await getAccountUser();
   if (!user) return null;
   const db = getDb();
   if (!user.id) {
@@ -105,7 +106,8 @@ async function readTenantContext(): Promise<TenantContext | null> {
   // The chosen team only counts if it is one of the person's own teams in this organization.
   const wantedTeam = await cookieId(ACTIVE_TEAM_COOKIE);
   const activeTeamId = wantedTeam && membership.teams.some((t) => t.teamId === wantedTeam) ? wantedTeam : null;
-  return { user, organizationId: chosen.id, membership, activeTeamId };
+  // What the page-level rules see is the person's standing in THIS organization, not the role stored on the account.
+  return { user: { ...user, ...principalFromMembership(membership) }, organizationId: chosen.id, membership, activeTeamId };
 }
 
 /**

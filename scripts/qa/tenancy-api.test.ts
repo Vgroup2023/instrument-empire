@@ -42,6 +42,10 @@ async function main() {
   const ana = await person('ana', ['sales'], orgA.id, [salesA]);          // Org A, Sales team
   const omar = await person('omar', ['operations'], orgA.id, [opsA]);      // Org A, Operations team
   const bea = await person('bea', ['sales'], orgB.id, [salesB]);           // Org B, Sales team
+  // Dan works in both organizations: a sales team member in A, view-only on the sales team in B.
+  const dan = await person('dan', ['sales'], orgA.id, [salesA]);
+  await sql`insert into organization_memberships (user_id, organization_id, role) values (${dan.id}, ${orgB.id}, 'employee')`;
+  await sql`insert into team_memberships (user_id, organization_id, team_id, role) values (${dan.id}, ${orgB.id}, ${salesB}, 'viewer')`;
   const created: string[] = [];
   try {
     await sql`insert into crm_contacts (name, organization_id, team_id) values (${'lead-A-' + stamp}, ${orgA.id}, ${salesA}), (${'lead-B-' + stamp}, ${orgB.id}, ${salesB})`;
@@ -93,6 +97,19 @@ async function main() {
     const me = await A.call('GET', '/api/auth/context');
     assert.deepEqual((me.json!.organizations as { id: string }[]).map((o) => o.id), [orgA.id]);
 
+    // One person, two organizations, two roles: what they may do follows the organization they are working in.
+    const D = await new Client(dan.email).signIn();
+    assert.equal((await D.call('POST', '/api/crm/contacts', { name: 'dan-A-' + stamp })).status, 200, 'in Org A Dan can add a contact');
+    created.push('dan-A-' + stamp);
+    assert.equal((await D.call('POST', '/api/auth/context', { organizationId: orgB.id })).status, 200, 'Dan belongs to Org B, so he can switch');
+    const inB = await D.call('GET', '/api/crm');
+    assert.ok(inB.status === 200 && inB.text.includes('lead-B-' + stamp) && !inB.text.includes('lead-A-' + stamp), 'in Org B he sees Org B, not Org A');
+    assert.equal((await D.call('POST', '/api/crm/contacts', { name: 'dan-B-' + stamp })).status, 403, 'in Org B he is view-only and cannot add');
+    assert.equal((await sql`select count(*)::int as n from crm_contacts where name = ${'dan-B-' + stamp}`)[0].n, 0);
+    assert.equal((await D.call('POST', '/api/auth/context', { organizationId: orgA.id })).status, 200);
+    assert.equal((await D.call('POST', '/api/crm/contacts', { name: 'dan-A2-' + stamp })).status, 200, 'back in Org A he can add again');
+    created.push('dan-A2-' + stamp);
+
     // A person with no organization role cannot read the audit trail; a suspended person is refused at once.
     assert.equal((await A.call('GET', '/api/audit')).status, 403);
     await sql`update organization_memberships set status = 'suspended' where user_id = ${ana.id}`;
@@ -102,7 +119,7 @@ async function main() {
     await sql`delete from crm_contacts where name like ${'%-' + stamp} or name = any(${created})`;
     await sql`delete from customers where display_name like ${'cust-%-' + stamp}`;
     await sql`delete from rfqs where rfq_number like ${'RFQ-%-' + stamp}`;
-    const ids = [ana.id, omar.id, bea.id];
+    const ids = [ana.id, omar.id, bea.id, dan.id];
     await sql`delete from team_memberships where user_id = any(${ids})`;
     await sql`delete from organization_memberships where user_id = any(${ids})`;
     await sql`delete from app_users where id = any(${ids})`;

@@ -17,6 +17,6 @@ export async function GET() {
   try { signedIn = (await getCurrentUser()) !== null; } catch { /* no usable session: show the form */ }
   let anyUsers: boolean | null = null;
   try { anyUsers = (await legacyAllowed()).anyUsers; } catch { /* database unreachable */ }
-  const mode = loginModeFrom({ anyUsers, passphraseOn: process.env.PASSPHRASE_LOGIN === 'on', sso: sso ? { name: sso.name } : null });
+  const mode = loginModeFrom({ anyUsers, passphraseOn: false, sso: sso ? { name: sso.name } : null });
   return NextResponse.json({ signedIn, ...mode }, { headers: { 'Cache-Control': 'no-store' } });
 }

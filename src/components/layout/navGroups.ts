@@ -67,27 +67,17 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: 'Payables',
+    title: 'Accounting',
     items: [
       { href: '/dashboard/vendors', label: 'Vendors', icon: '🏭', description: 'Everyone you owe money to.' },
       { href: '/dashboard/bills', label: 'Bills', icon: '🧮', description: 'Enter, approve and pay vendor bills.' },
-    ],
-  },
-  {
-    title: 'Accounting',
-    items: [
       { href: '/dashboard/bookkeeping', label: 'AI bookkeeping', icon: '🧠', description: 'Statements read, matched and categorized for you to approve.' },
       { href: '/dashboard/accounts', label: 'Chart of accounts', icon: '📚', description: 'Your accounts and their balances.' },
       { href: '/dashboard/journal-entries', label: 'Journal entries', icon: '📒', description: 'Post and review manual entries.' },
-      { href: '/dashboard/audit-log', label: 'Audit log', icon: '🕵️', description: 'What changed in the books, and when.' },
-    ],
-  },
-  {
-    title: 'Banking',
-    items: [
       { href: '/dashboard/expenses', label: 'Expenses', icon: '💳', description: 'Record spending by category.' },
       { href: '/dashboard/transfers', label: 'Transfers', icon: '🔁', description: 'Move money between your accounts.' },
       { href: '/dashboard/reconciliation', label: 'Reconciliation', icon: '🧾', description: 'Match your books to the bank statement.' },
+      { href: '/dashboard/audit-log', label: 'Audit log', icon: '🕵️', description: 'What changed in the books, and when.' },
     ],
   },
   {

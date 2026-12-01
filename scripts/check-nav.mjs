@@ -10,6 +10,17 @@ for (const e of readdirSync(root, { withFileTypes: true })) {
 const nav = readFileSync('src/components/layout/navGroups.ts', 'utf8');
 const listed = new Set([...nav.matchAll(/href: '([^']+)'/g)].map((m) => m[1]));
 
+// Each page is listed once, and a section is worth having only if it holds more than one page.
+const allHrefs = [...nav.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
+const dupes = allHrefs.filter((h, i) => allHrefs.indexOf(h) !== i);
+const sections = nav.split(/\n  \{\n    title: '/).slice(1).map((chunk) => ({ title: chunk.slice(0, chunk.indexOf("'")), n: (chunk.match(/href: '/g) ?? []).length }));
+const thin = sections.filter((x) => x.n < 2).map((x) => x.title);
+if (dupes.length || thin.length) {
+  if (dupes.length) console.error(`Pages listed more than once in navGroups.ts: ${dupes.join(', ')}`);
+  if (thin.length) console.error(`Sections with fewer than two pages (fold them into another section): ${thin.join(', ')}`);
+  process.exit(1);
+}
+
 const missing = [...pages].filter((p) => !listed.has(p));
 const dead = [...listed].filter((h) => h.startsWith('/dashboard') && !pages.has(h));
 const nonDashboard = [...listed].filter((h) => !h.startsWith('/dashboard') && !existsSync(`src/app${h}/page.tsx`));

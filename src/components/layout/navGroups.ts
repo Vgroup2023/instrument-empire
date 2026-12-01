@@ -21,48 +21,44 @@ export interface NavGroup {
 // mobile drawer and the master dashboard's tab grid all read this list, so a
 // page added here shows up in all three and cannot be forgotten in one.
 // scripts/check-nav.mjs fails CI if a dashboard page is missing from it.
-// Insights comes first: it is the first layer of tabs in the sidebar, the mobile menu and the "All tabs" grid.
+// Order: the sections follow how the business runs, from the first look at the numbers through selling, delivering, billing customers,
+// the books and the people, and end with the everyday workspace and administration. Inside a section the pages follow the
+// order the work happens in (for example customer, product, estimate, invoice, payment link). Keep new pages in that order.
 export const navGroups: NavGroup[] = [
   {
     title: 'Insights',
     items: [
       { href: '/dashboard', label: 'Overview', icon: '📊', description: 'Profitability, cash flow and balance sheet health.' },
-      { href: '/dashboard/ar-ap', label: 'A/R & A/P aging', icon: '⏱️', description: 'Who owes you money, and which bills are coming due.' },
       { href: '/dashboard/sales', label: 'Sales breakdown', icon: '📈', description: "What's driving revenue, by customer and by product." },
-      { href: '/dashboard/anomalies', label: 'Anomaly detection', icon: '🚨', description: 'Duplicates, unusual amounts and unbalanced entries in your ledger.' },
+      { href: '/dashboard/ar-ap', label: 'A/R & A/P aging', icon: '⏱️', description: 'Who owes you money, and which bills are coming due.' },
       { href: '/dashboard/flux-analysis', label: 'Flux analysis', icon: '📐', description: 'What changed between periods, line by line.' },
-    ],
-  },
-  {
-    title: 'Trade & AI agents',
-    items: [
-      { href: '/dashboard/orders', label: 'Order desk', icon: '📬', description: 'Order intake, customer replies, processing and shipping, run by four agents.' },
-      { href: '/dashboard/operations', label: 'Operations board', icon: '🧭', description: 'Every shipment by stage, with open work for each department.' },
-      { href: '/dashboard/agents', label: 'AI agents', icon: '🤖', description: 'Six trade agents, their findings, and the restricted-party list.' },
-      { href: '/dashboard/counsel', label: 'Counsel (AI lawyer)', icon: '⚖️', description: 'Legal research, contract review and drafting across business, trade, family and civil law.' },
-      { href: '/dashboard/shipments', label: 'Shipments', icon: '🚢', description: 'Files, filings, documents, logistics and warehouse receipts.' },
-    ],
-  },
-  {
-    title: 'Quoting',
-    items: [
-      { href: '/dashboard/rfqs', label: 'RFQs to quotes', icon: '📥', description: 'Read incoming RFQs, cost them with your rules, flag stale inputs, approve before anything goes out.' },
-      { href: '/dashboard/quoting-rules', label: 'Quoting rules', icon: '⚙️', description: 'Pricing policy, material prices, routing rules and job history behind every quote.' },
+      { href: '/dashboard/anomalies', label: 'Anomaly detection', icon: '🚨', description: 'Duplicates, unusual amounts and unbalanced entries in your ledger.' },
     ],
   },
   {
     title: 'Sales & CRM',
     items: [
       { href: '/dashboard/crm', label: 'CRM', icon: '🧲', description: 'Leads, deals and a live record of every call, email and meeting, with a pipeline board and sales dashboard.' },
+      { href: '/dashboard/rfqs', label: 'RFQs to quotes', icon: '📥', description: 'Read incoming RFQs, cost them with your rules, flag stale inputs, approve before anything goes out.' },
+      { href: '/dashboard/quoting-rules', label: 'Quoting rules', icon: '⚙️', description: 'Pricing policy, material prices, routing rules and job history behind every quote.' },
     ],
   },
   {
-    title: 'Actions',
+    title: 'Operations',
     items: [
-      { href: '/dashboard/invoices', label: 'Invoices', icon: '🧾', description: 'Create, send, duplicate and schedule customer invoices.' },
-      { href: '/dashboard/estimates', label: 'Estimates', icon: '📝', description: 'Create, send, duplicate and schedule customer estimates.' },
+      { href: '/dashboard/orders', label: 'Order desk', icon: '📬', description: 'Order intake, customer replies, processing and shipping, run by four agents.' },
+      { href: '/dashboard/shipments', label: 'Shipments', icon: '🚢', description: 'Files, filings, documents, logistics and warehouse receipts.' },
+      { href: '/dashboard/operations', label: 'Operations board', icon: '🧭', description: 'Every shipment by stage, with open work for each department.' },
+      { href: '/dashboard/agents', label: 'AI agents', icon: '🤖', description: 'Six trade agents, their findings, and the restricted-party list.' },
+    ],
+  },
+  {
+    title: 'Customers & billing',
+    items: [
       { href: '/dashboard/customers', label: 'Customers', icon: '👥', description: 'Everyone you bill, all in one place.' },
       { href: '/dashboard/products', label: 'Products & services', icon: '📦', description: 'What you sell, used on invoices, estimates and orders.' },
+      { href: '/dashboard/estimates', label: 'Estimates', icon: '📝', description: 'Create, send, duplicate and schedule customer estimates.' },
+      { href: '/dashboard/invoices', label: 'Invoices', icon: '🧾', description: 'Create, send, duplicate and schedule customer invoices.' },
       { href: '/dashboard/payments', label: 'Payment links & reminders', icon: '🔗', description: 'Get paid faster with payment links and overdue reminders.', demoProvider: 'payments' },
     ],
   },
@@ -71,43 +67,44 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: '/dashboard/vendors', label: 'Vendors', icon: '🏭', description: 'Everyone you owe money to.' },
       { href: '/dashboard/bills', label: 'Bills', icon: '🧮', description: 'Enter, approve and pay vendor bills.' },
-      { href: '/dashboard/bookkeeping', label: 'AI bookkeeping', icon: '🧠', description: 'Statements read, matched and categorized for you to approve.' },
-      { href: '/dashboard/accounts', label: 'Chart of accounts', icon: '📚', description: 'Your accounts and their balances.' },
-      { href: '/dashboard/journal-entries', label: 'Journal entries', icon: '📒', description: 'Post and review manual entries.' },
       { href: '/dashboard/expenses', label: 'Expenses', icon: '💳', description: 'Record spending by category.' },
       { href: '/dashboard/transfers', label: 'Transfers', icon: '🔁', description: 'Move money between your accounts.' },
       { href: '/dashboard/reconciliation', label: 'Reconciliation', icon: '🧾', description: 'Match your books to the bank statement.' },
+      { href: '/dashboard/capital', label: 'QuickBooks Capital', icon: '🏦', description: 'Your loans and how you compare to peer businesses.', demoProvider: 'capital' },
+      { href: '/dashboard/bookkeeping', label: 'AI bookkeeping', icon: '🧠', description: 'Statements read, matched and categorized for you to approve.' },
+      { href: '/dashboard/accounts', label: 'Chart of accounts', icon: '📚', description: 'Your accounts and their balances.' },
+      { href: '/dashboard/journal-entries', label: 'Journal entries', icon: '📒', description: 'Post and review manual entries.' },
+      { href: '/dashboard/tax', label: 'Tax filing', icon: '🏛️', description: 'Prepare personal and business income tax returns for the United States and Canada, one question at a time.' },
       { href: '/dashboard/audit-log', label: 'Audit log', icon: '🕵️', description: 'What changed in the books, and when.' },
     ],
   },
   {
-    title: 'Tax',
+    title: 'People & payroll',
     items: [
-      { href: '/dashboard/tax', label: 'Tax filing', icon: '🏛️', description: 'Prepare personal and business income tax returns for the United States and Canada, one question at a time.' },
-    ],
-  },
-  {
-    title: 'People & money',
-    items: [
-      { href: '/dashboard/time', label: 'Time & attendance', icon: '⏰', description: 'Hours worked: staff clock in on their phone, you approve timesheets and time off.' },
-      { href: '/dashboard/schedule', label: 'Scheduling', icon: '🗓️', description: 'Plan the week: shifts, open shifts and conflicts.' },
-      { href: '/dashboard/pbj', label: 'Payroll Based Journal', icon: '🏥', description: 'The quarterly CMS staffing report for nursing homes, built from approved hours.' },
-      { href: '/dashboard/pay-runs', label: 'Pay runs', icon: '💵', description: 'Pay employees with US payroll taxes worked out, pay stubs, and what you owe the IRS.' },
       { href: '/dashboard/payroll', label: 'Payroll', icon: '💼', description: 'Employee directory, hire status and base pay.', demoProvider: 'payroll' },
-      { href: '/dashboard/capital', label: 'QuickBooks Capital', icon: '🏦', description: 'Your loans and how you compare to peer businesses.', demoProvider: 'capital' },
+      { href: '/dashboard/schedule', label: 'Scheduling', icon: '🗓️', description: 'Plan the week: shifts, open shifts and conflicts.' },
+      { href: '/dashboard/time', label: 'Time & attendance', icon: '⏰', description: 'Hours worked: staff clock in on their phone, you approve timesheets and time off.' },
+      { href: '/dashboard/pay-runs', label: 'Pay runs', icon: '💵', description: 'Pay employees with US payroll taxes worked out, pay stubs, and what you owe the IRS.' },
+      { href: '/dashboard/pbj', label: 'Payroll Based Journal', icon: '🏥', description: 'The quarterly CMS staffing report for nursing homes, built from approved hours.' },
     ],
   },
   {
-    title: 'App',
+    title: 'Workspace',
     items: [
-      { href: '/dashboard/settings', label: 'Settings & connection', icon: '⚙️', description: 'Optional QuickBooks connection and provider status.' },
       { href: '/dashboard/inbox', label: 'Team inbox', icon: '📨', description: 'Work handed to you or your department, and work you handed to others, such as a won deal waiting for its invoice.' },
-      { href: '/dashboard/team', label: 'Team & access', icon: '👥', description: 'Invite people, give each a role and departments, and see who can do what.' },
-      { href: '/dashboard/audit-trail', label: 'Audit trail', icon: '🛡️', description: 'Who invited, changed, suspended or deleted what, and when. For owners and administrators.' },
-      { href: '/dashboard/account', label: 'My account', icon: '🔑', description: 'Your name, role and password.' },
       { href: '/dashboard/files', label: 'Files', icon: '📁', description: 'Upload, open and download documents and photos from any device.' },
+      { href: '/dashboard/account', label: 'My account', icon: '🔑', description: 'Your name, role and password.' },
       { href: '/dashboard/guide', label: 'Training guide', icon: '📖', description: 'How to use every tab. Read it here or download the Word file.' },
       { href: '/install', label: 'Install the app', icon: '⬇️', description: 'Add GloblexAI Office ERP to your desktop or phone.' },
+    ],
+  },
+  {
+    title: 'Administration',
+    items: [
+      { href: '/dashboard/team', label: 'Team & access', icon: '👥', description: 'Invite people, give each a role and departments, and see who can do what.' },
+      { href: '/dashboard/audit-trail', label: 'Audit trail', icon: '🛡️', description: 'Who invited, changed, suspended or deleted what, and when. For owners and administrators.' },
+      { href: '/dashboard/counsel', label: 'Counsel (AI lawyer)', icon: '⚖️', description: 'Legal research, contract review and drafting across business, trade, family and civil law.' },
+      { href: '/dashboard/settings', label: 'Settings & connection', icon: '⚙️', description: 'Optional QuickBooks connection and provider status.' },
     ],
   },
 ];

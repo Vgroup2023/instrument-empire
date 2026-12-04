@@ -3,6 +3,7 @@ import { TopBar } from '@/components/layout/TopBar';
 import { ToastProvider } from '@/components/ui/Toast';
 import { ScrollReset } from '@/components/layout/ScrollReset';
 import { AppFooter } from '@/components/layout/AppFooter';
+import { ChainStrip } from '@/components/layout/ChainStrip';
 import { KeyboardShortcuts } from '@/components/layout/KeyboardShortcuts';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -16,7 +17,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <TopBar />
           <main id="app-scroll" className="safe-bottom min-h-0 flex-1 overflow-y-auto overscroll-none px-4 py-6 lg:px-8 lg:py-8 print:overflow-visible print:p-0">
             <ScrollReset />
-            <div className="mx-auto max-w-6xl">{children}</div>
+            <div className="mx-auto max-w-6xl"><ChainStrip />{children}</div>
           </main>
           <AppFooter />
         </div>

@@ -55,6 +55,9 @@ jobs:
       - name: Team hand-off tests
         run: npm run qa:handoffs
 
+      - name: Agent chain tests
+        run: npm run qa:chain
+
       - name: Build
         run: npm run build
         env:
@@ -111,6 +114,9 @@ jobs:
 
       - name: Hand-off tests (with database)
         run: npm run qa:handoffs
+
+      - name: Agent chain tests (with database)
+        run: npm run qa:chain
 
       - name: Bookkeeping tests (with database)
         run: npm run qa:bookkeeping

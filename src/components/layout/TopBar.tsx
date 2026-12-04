@@ -5,6 +5,7 @@ import { MobileNavDrawer } from './MobileNavDrawer';
 import { SearchButton } from './SearchButton';
 import { AlertBells } from './AlertBells';
 import { OrgSwitcher } from './OrgSwitcher';
+import { ClockCalendar } from './ClockCalendar';
 import { NavIcon } from './NavIcon';
 import { BRAND } from '@/lib/brand';
 import { groupsFor } from './navGroups';
@@ -27,6 +28,7 @@ export async function TopBar() {
         </div>
       </div>
       <div className="flex items-center gap-1 sm:gap-2">
+        <ClockCalendar />
         <OrgSwitcher />
         <SearchButton />
         <AlertBells />

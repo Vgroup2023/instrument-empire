@@ -31,7 +31,8 @@
     "qa:tenancy-api": "tsx scripts/qa/tenancy-api.test.ts",
     "qa:handoffs": "tsx scripts/qa/handoffs.test.ts",
     "qa:chain": "tsx scripts/qa/chain.test.ts",
-    "qa:docs": "tsx scripts/qa/docs.test.ts"
+    "qa:docs": "tsx scripts/qa/docs.test.ts",
+    "qa:inbox": "tsx scripts/qa/inbox.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

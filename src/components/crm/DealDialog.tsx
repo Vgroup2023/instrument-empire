@@ -8,6 +8,7 @@ import { Input, Label, Select, Textarea } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { BUSINESSES, SOURCES, STAGES, stageInfo, type Activity, type Contact, type Deal, type StageKey } from '@/lib/crm/model';
 import { crmCall } from './api';
+import { DealDocuments } from './DealDocuments';
 import { ActivityRow, Composer } from './ActivityParts';
 
 /** Create a deal, or open one to edit it, see its history and record calls, emails, meetings, notes and tasks on it. */
@@ -145,6 +146,7 @@ function DealDialogInner({
           <div className="lg:col-span-3">
             <h3 className="mb-2 text-sm font-semibold text-slate-900">Record activity <span className="font-normal text-slate-500">· as {actor}</span></h3>
             <Composer dealId={deal.id} contactId={deal.contactId ?? undefined} contact={contacts.find((c) => c.id === deal.contactId) ?? null} actor={actor} onLogged={onActivity} />
+            <DealDocuments dealId={deal.id} />
             <h3 className="mb-1 mt-5 text-sm font-semibold text-slate-900">History <span className="font-normal text-slate-500">· {stageInfo(deal.stage).label}</span></h3>
             {history.length === 0 ? <p className="text-sm text-slate-500">Nothing recorded yet.</p> : (
               <ul className="divide-y divide-slate-100">{history.map((a) => <ActivityRow key={a.id} a={a} onToggleTask={onToggleTask} />)}</ul>

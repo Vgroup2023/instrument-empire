@@ -9,6 +9,7 @@ import { Input, Label, Select, Textarea } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { DEPARTMENTS, departmentName, type DepartmentKey } from '@/lib/auth/permissions';
+import { KIND_LABEL, type InboxItem } from '@/lib/inbox/types';
 
 interface Task {
   id: string;
@@ -24,8 +25,8 @@ interface Task {
   doneByName: string | null;
   createdAt: string;
 }
-type Box = 'inbox' | 'sent' | 'done';
-const TABS: { key: Box; label: string }[] = [{ key: 'inbox', label: 'For me' }, { key: 'sent', label: 'Handed on' }, { key: 'done', label: 'Finished' }];
+type Box = 'all' | 'inbox' | 'sent' | 'done';
+const TABS: { key: Box; label: string }[] = [{ key: 'all', label: 'Everything' }, { key: 'inbox', label: 'Team tasks' }, { key: 'sent', label: 'Handed on' }, { key: 'done', label: 'Finished' }];
 
 async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(url, { method, cache: 'no-store', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -34,10 +35,11 @@ async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> 
   return data;
 }
 
-export function InboxClient({ initial, readOnly }: { initial: Task[]; readOnly: boolean }) {
+export function InboxClient({ initial, everything, readOnly }: { initial: Task[]; everything: InboxItem[]; readOnly: boolean }) {
   const { notify } = useToast();
-  const [box, setBox] = useState<Box>('inbox');
+  const [box, setBox] = useState<Box>('all');
   const [tasks, setTasks] = useState(initial);
+  const [items, setItems] = useState(everything);
   const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState(false);
 
@@ -45,6 +47,10 @@ export function InboxClient({ initial, readOnly }: { initial: Task[]; readOnly: 
     setBox(next);
     setLoading(true);
     try {
+      if (next === 'all') {
+        setItems((await call<{ items: InboxItem[] }>('/api/tasks/everything')).items);
+        return;
+      }
       setTasks((await call<{ tasks: Task[] }>(`/api/tasks?box=${next}`)).tasks);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not load.', 'error');
@@ -62,6 +68,17 @@ export function InboxClient({ initial, readOnly }: { initial: Task[]; readOnly: 
     }
   }
 
+  async function complete(i: InboxItem) {
+    try {
+      if (i.kind === 'task') await call(`/api/tasks/${i.id}`, 'PATCH', { status: 'done' });
+      else await call(`/api/crm/activities/${i.id}`, 'PATCH', { done: true });
+      notify('Marked done.');
+      await load('all');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'That did not work.', 'error');
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -74,6 +91,42 @@ export function InboxClient({ initial, readOnly }: { initial: Task[]; readOnly: 
         {!readOnly ? <Button onClick={() => setAdding(true)}>Hand work to a team</Button> : null}
       </div>
 
+      {box === 'all' ? (
+        <Card>
+          <CardHeader><CardTitle>Everything waiting on you ({items.length})</CardTitle></CardHeader>
+          <CardBody className="p-0" aria-busy={loading}>
+            {items.length === 0 ? (
+              <p className="px-5 py-10 text-center text-sm text-slate-500">Nothing is waiting on you. Tasks, customer messages, drafts to approve, urgent agent findings and quotes to review from across the app appear here, most urgent first.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {items.map((i) => {
+                  return (
+                    <li key={i.key} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+                      <div className="min-w-0 max-w-2xl">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge tone={i.urgent ? 'danger' : 'neutral'}>{KIND_LABEL[i.kind]}</Badge>
+                          <span className="font-medium text-slate-900">{i.title}</span>
+                        </div>
+                        {i.detail ? <p className="mt-1 text-sm text-slate-600">{i.detail}</p> : null}
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <span>From {i.from}</span>
+                          <span>·</span>
+                          <span>{new Date(i.at).toLocaleDateString()}</span>
+                          {i.due ? <Badge tone={i.overdue ? 'danger' : 'warning'}>{i.overdue ? 'Overdue' : 'Due'} {new Date(i.due).toLocaleDateString()}</Badge> : null}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Link prefetch={false} href={i.href} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">Open</Link>
+                        {!readOnly && i.canComplete ? <Button size="sm" onClick={() => complete(i)}>Mark done</Button> : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+      ) : (
       <Card>
         <CardHeader><CardTitle>{TABS.find((t) => t.key === box)!.label} ({tasks.length})</CardTitle></CardHeader>
         <CardBody className="p-0" aria-busy={loading}>
@@ -112,6 +165,7 @@ export function InboxClient({ initial, readOnly }: { initial: Task[]; readOnly: 
           )}
         </CardBody>
       </Card>
+      )}
 
       {adding ? <HandOffDialog onClose={() => setAdding(false)} onSaved={async (emailed) => { setAdding(false); notify(emailed ? 'Handed over. They were also emailed.' : 'Handed over.'); await load('sent'); }} /> : null}
     </div>

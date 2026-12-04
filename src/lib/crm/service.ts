@@ -495,6 +495,15 @@ async function findContact(tx: Tx | Db, email: string | null, phone: string | nu
   return null;
 }
 
+/** The same result a fresh incoming message gives, for one already recorded (used to read a call once its transcript is complete). */
+export async function loadInboundResult(activityId: string): Promise<InboundResult | null> {
+  const db = getDb();
+  const [a] = await db.select().from(crmActivities).where(eq(crmActivities.id, activityId));
+  if (!a?.contactId) return null;
+  const [c] = await db.select().from(crmContacts).where(eq(crmContacts.id, a.contactId));
+  return c ? { activity: toActivity(a), contact: toContact(c), duplicate: false, createdContact: false } : null;
+}
+
 /** Records something that arrived from outside: matches the sender to a contact (or adds one), and files it on their open deal. */
 export async function ingestCommunication(input: unknown): Promise<InboundResult> {
   const raw = asRecord(input, 'The message');

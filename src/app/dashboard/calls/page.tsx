@@ -23,7 +23,7 @@ export default async function CallsPage() {
     <div>
       <PageHeader title="Calls" description="Every call with customers and leads, with who needs a call back. Call from here, log a call you made, and keep it all on the contact's history." />
       {data ? (
-        <CallsClient initialCalls={data.calls} callable={data.callable} voice={{ configured: callSettings.configured, record: callSettings.record, forwarding: Boolean(callSettings.forwardTo), baseUrl: base }} />
+        <CallsClient initialCalls={data.calls} callable={data.callable} voice={{ configured: callSettings.configured, record: callSettings.record, transcribe: callSettings.transcribe, softphone: callSettings.softphone, forwarding: Boolean(callSettings.forwardTo), baseUrl: base }} />
       ) : (
         <EmptyState title="Couldn't load calls" description={describeError(loadError, 'Please try again.')} />
       )}

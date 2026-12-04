@@ -1,0 +1,225 @@
+{
+  "phases": [
+    {
+      "id": "win",
+      "name": "Win the work",
+      "blurb": "A customer reaches out and a deal is opened"
+    },
+    {
+      "id": "quote",
+      "name": "Quote it",
+      "blurb": "The request is read, costed and approved"
+    },
+    {
+      "id": "order",
+      "name": "Take and ship the order",
+      "blurb": "The order is checked, stocked and sent"
+    },
+    {
+      "id": "comply",
+      "name": "Stay compliant",
+      "blurb": "Tariff, screening, filings and documents are checked"
+    },
+    {
+      "id": "bill",
+      "name": "Bill and collect",
+      "blurb": "Invoices go out and money comes in"
+    },
+    {
+      "id": "report",
+      "name": "Report",
+      "blurb": "Alerts and the daily and weekly picture"
+    }
+  ],
+  "chain": [
+    {
+      "id": "crm-inbox",
+      "name": "Inbox agent",
+      "phase": "win",
+      "handsOver": "A task and a lead for the follow-up agent",
+      "tab": "CRM"
+    },
+    {
+      "id": "crm-follow-up",
+      "name": "Follow-up agent",
+      "phase": "win",
+      "handsOver": "Approved drafts that move a lead towards a deal",
+      "tab": "CRM → Follow-ups"
+    },
+    {
+      "id": "crm-pipeline",
+      "name": "Pipeline agent",
+      "phase": "win",
+      "handsOver": "A live pipeline; a request for quote goes on to quoting",
+      "tab": "CRM → Pipeline"
+    },
+    {
+      "id": "rfq-quoting",
+      "name": "Quoting estimator",
+      "phase": "quote",
+      "handsOver": "A costed quote that waits for an estimator to approve",
+      "tab": "RFQs to quotes"
+    },
+    {
+      "id": "order-intake",
+      "name": "Order Intake",
+      "phase": "order",
+      "handsOver": "A confirmed order for processing",
+      "tab": "Order desk"
+    },
+    {
+      "id": "customer-service",
+      "name": "Customer Service",
+      "phase": "order",
+      "handsOver": "Answered customers, or an escalation for a person",
+      "tab": "Order desk → Messages"
+    },
+    {
+      "id": "order-processing",
+      "name": "Order Processing",
+      "phase": "order",
+      "handsOver": "Orders ready to ship, or held with the reason",
+      "tab": "Order desk"
+    },
+    {
+      "id": "shipping-processing",
+      "name": "Shipping Processing",
+      "phase": "order",
+      "handsOver": "A shipment file for customs and compliance",
+      "tab": "Shipments"
+    },
+    {
+      "id": "hts-oracle",
+      "name": "HTS Oracle",
+      "phase": "comply",
+      "handsOver": "Classified lines for screening and filing",
+      "tab": "AI agents"
+    },
+    {
+      "id": "export-shield",
+      "name": "Export Shield",
+      "phase": "comply",
+      "handsOver": "A cleared or flagged file",
+      "tab": "AI agents"
+    },
+    {
+      "id": "cbp-sentinel",
+      "name": "CBP Sentinel",
+      "phase": "comply",
+      "handsOver": "Filings on time, or an urgent flag",
+      "tab": "AI agents"
+    },
+    {
+      "id": "docupilot",
+      "name": "DocuPilot",
+      "phase": "comply",
+      "handsOver": "A complete document set",
+      "tab": "Shipments"
+    },
+    {
+      "id": "risk-radar",
+      "name": "Risk Radar",
+      "phase": "comply",
+      "handsOver": "A ranked list of files by risk",
+      "tab": "AI agents"
+    },
+    {
+      "id": "billbot",
+      "name": "BillBot",
+      "phase": "bill",
+      "handsOver": "Invoices to send and reminders to chase",
+      "tab": "Invoices"
+    },
+    {
+      "id": "crm-alerts",
+      "name": "Alert & Reporting agents",
+      "phase": "report",
+      "handsOver": "The picture you start the next day with",
+      "tab": "CRM → Reports"
+    }
+  ],
+  "menu": [
+    {
+      "title": "Insights",
+      "items": [
+        "A/R & A/P aging",
+        "Anomaly detection",
+        "Flux analysis",
+        "Overview",
+        "Sales breakdown"
+      ]
+    },
+    {
+      "title": "Sales & CRM",
+      "items": [
+        "CRM",
+        "Quoting rules",
+        "RFQs to quotes"
+      ]
+    },
+    {
+      "title": "Operations",
+      "items": [
+        "AI agents",
+        "Operations board",
+        "Order desk",
+        "Shipments"
+      ]
+    },
+    {
+      "title": "Customers & billing",
+      "items": [
+        "Customers",
+        "Estimates",
+        "Invoices",
+        "Payment links & reminders",
+        "Products & services"
+      ]
+    },
+    {
+      "title": "Accounting",
+      "items": [
+        "AI bookkeeping",
+        "Audit log",
+        "Bills",
+        "Chart of accounts",
+        "Expenses",
+        "Journal entries",
+        "QuickBooks Capital",
+        "Reconciliation",
+        "Tax filing",
+        "Transfers",
+        "Vendors"
+      ]
+    },
+    {
+      "title": "People & payroll",
+      "items": [
+        "Pay runs",
+        "Payroll",
+        "Payroll Based Journal",
+        "Scheduling",
+        "Time & attendance"
+      ]
+    },
+    {
+      "title": "Workspace",
+      "items": [
+        "Files",
+        "Install the app",
+        "My account",
+        "Team inbox",
+        "Training guide"
+      ]
+    },
+    {
+      "title": "Administration",
+      "items": [
+        "Audit trail",
+        "Counsel (AI lawyer)",
+        "Settings & connection",
+        "Team & access"
+      ]
+    }
+  ]
+}

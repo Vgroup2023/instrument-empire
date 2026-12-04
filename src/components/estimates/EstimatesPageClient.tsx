@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { usePagedList } from '@/components/ui/usePagedList';
 import { LoadMoreBar } from '@/components/ui/LoadMoreBar';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -138,6 +139,9 @@ export function EstimatesPageClient({
                         >
                           Edit
                         </Button>
+                        <Link href={`/dashboard/estimates/${estimate.Id}/document`} prefetch={false} className="inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                          Document
+                        </Link>
                         <Button size="sm" variant="ghost" onClick={() => handleDuplicate(estimate)}>
                           Duplicate
                         </Button>

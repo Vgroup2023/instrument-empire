@@ -158,6 +158,7 @@ export function RfqDetailClient({ initial, customers }: { initial: RfqDetail; cu
             {rfq.rfqNumber} · {rfq.customerName}
           </h1>
           <Badge tone={STATUS_TONE[rfq.status]}>{STATUS_LABEL[rfq.status]}</Badge>
+          <Link href={`/dashboard/rfqs/${rfq.id}/document`} prefetch={false} className="push push-light rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Quote document</Link>
         </div>
         {rfq.subject ? <p className="mt-1 text-sm text-slate-500">{rfq.subject}</p> : null}
       </div>

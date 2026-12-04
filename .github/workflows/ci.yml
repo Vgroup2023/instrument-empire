@@ -58,6 +58,9 @@ jobs:
       - name: Agent chain tests
         run: npm run qa:chain
 
+      - name: Business document template tests
+        run: npm run qa:docs
+
       - name: Build
         run: npm run build
         env:

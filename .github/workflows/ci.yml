@@ -64,6 +64,9 @@ jobs:
       - name: Unified inbox tests
         run: npm run qa:inbox
 
+      - name: Mail tests
+        run: npm run qa:mail
+
       - name: Build
         run: npm run build
         env:
@@ -126,6 +129,9 @@ jobs:
 
       - name: Unified inbox tests (with database)
         run: npm run qa:inbox
+
+      - name: Mail tests (with database)
+        run: npm run qa:mail
 
       - name: Bookkeeping tests (with database)
         run: npm run qa:bookkeeping

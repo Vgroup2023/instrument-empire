@@ -39,6 +39,7 @@ export const navGroups: NavGroup[] = [
     title: 'Sales & CRM',
     items: [
       { href: '/dashboard/crm', label: 'CRM', icon: '🧲', description: 'Leads, deals and a live record of every call, email and meeting, with a pipeline board and sales dashboard.' },
+      { href: '/dashboard/mail', label: 'Mail', icon: '✉️', description: 'Every email to and from customers and leads, in conversations you can read, reply to and keep on their history.' },
       { href: '/dashboard/quoting-rules', label: 'Quoting rules', icon: '⚙️', description: 'Pricing policy, material prices, routing rules and job history behind every quote.' },
       { href: '/dashboard/rfqs', label: 'RFQs to quotes', icon: '📥', description: 'Read incoming RFQs, cost them with your rules, flag stale inputs, approve before anything goes out.' },
     ],

@@ -5,6 +5,7 @@ import { teams } from '@/db/schema';
 import { apiErrorResponse } from '@/lib/apiError';
 import { readJson } from '@/lib/http';
 import { asRecord, ValidationError } from '@/lib/validation';
+import { describeContext } from '@/lib/tenancy/shellContext';
 import { ACTIVE_ORG_COOKIE, ACTIVE_TEAM_COOKIE, getTenantContext, listOrganizations, loadMembership } from '@/lib/tenancy/context';
 import { audit, clientIp } from '@/lib/tenancy/audit';
 import { runAsSystem } from '@/lib/tenancy/scope';
@@ -19,16 +20,7 @@ export async function GET() {
   try {
     const ctx = await getTenantContext();
     if (!ctx) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
-    // Looking up which organizations a person belongs to is done as a lookup: it must see all of theirs, not only the current one.
-    const orgs = ctx.user.id ? await runAsSystem(() => listOrganizations(ctx.user.id!)) : [];
-    const ids = ctx.membership.teams.map((t) => t.teamId);
-    const names = ids.length ? await getDb().select({ id: teams.id, name: teams.name }).from(teams).where(inArray(teams.id, ids)) : [];
-    const orgName = orgs.find((o) => o.id === ctx.organizationId)?.name ?? null;
-    return NextResponse.json({
-      organizations: orgs.map((o) => ({ id: o.id, name: o.name, role: o.role })),
-      active: { organizationId: ctx.organizationId, organizationName: orgName, teamId: ctx.activeTeamId },
-      teams: ctx.membership.teams.map((t) => ({ id: t.teamId, name: names.find((n) => n.id === t.teamId)?.name ?? 'Team', role: t.role })),
-    });
+    return NextResponse.json(await describeContext(ctx));
   } catch (err) {
     return apiErrorResponse(err);
   }

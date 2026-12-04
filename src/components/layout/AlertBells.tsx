@@ -1,30 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { NavIcon } from './NavIcon';
+import { loadShell, useShell } from './shellData';
 
 // Two bells like a mail and alerts tray: urgent findings from the agents, and work waiting on a person.
 // The counts are fetched after the page has shown, so the top bar never holds a page back.
 export function AlertBells() {
-  const [counts, setCounts] = useState<{ urgent: number; waiting: number; team: number } | null>(null);
+  const shell = useShell();
   useEffect(() => {
-    let alive = true;
-    const load = () =>
-      Promise.all([
-        fetch('/api/dashboard/alerts', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        fetch('/api/tasks/count', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      ]).then(([a, t]) => {
-        if (alive && (a || t)) setCounts({ urgent: a?.urgent ?? 0, waiting: a?.waiting ?? 0, team: t?.open ?? 0 });
-      });
-    load();
-    const onFocus = () => load();
+    // Coming back to the tab refreshes the counts (at most every 20 seconds).
+    const onFocus = () => { void loadShell(); };
     window.addEventListener('focus', onFocus);
-    return () => {
-      alive = false;
-      window.removeEventListener('focus', onFocus);
-    };
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
+  const counts = shell ? { urgent: shell.urgent, waiting: shell.waiting, team: shell.team } : null;
 
   const bell = (href: string, label: string, n: number, icon: string) => (
     <Link prefetch={false} href={href} aria-label={n ? `${label}: ${n}` : label} className="relative rounded-lg p-2 text-white hover:bg-white/10">

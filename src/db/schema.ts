@@ -1493,6 +1493,66 @@ export const teamTasks = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Team chat: channels everyone in an organization can use, one per department, one per deal, and direct messages.
+// Who may read a channel is decided in the application (src/lib/chat/rules.ts); the database keeps organizations apart.
+// ---------------------------------------------------------------------------
+export const chatChannels = pgTable(
+  'chat_channels',
+  {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** One name per place: "everyone", "dept:sales", "deal:<id>" or "dm:<id>:<id>", so a channel is only ever made once. */
+    key: text('key').notNull(),
+    /** everyone, department, deal or direct. */
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    /** For a department channel: the department key. */
+    department: text('department'),
+    /** For a deal channel: the deal it is about. */
+    dealId: uuid('deal_id').references(() => crmDeals.id, { onDelete: 'cascade' }),
+    /** For a direct message: the two people, in a fixed order. */
+    userA: uuid('user_a').references(() => appUsers.id, { onDelete: 'cascade' }),
+    userB: uuid('user_b').references(() => appUsers.id, { onDelete: 'cascade' }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('ux_chat_channels_key').on(t.organizationId, t.key), index('ix_chat_channels_deal').on(t.dealId)],
+);
+
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
+    id: uuid('id').primaryKey().defaultRandom(),
+    channelId: uuid('channel_id').notNull().references(() => chatChannels.id, { onDelete: 'cascade' }),
+    /** Null for a message the application posted. */
+    authorId: uuid('author_id').references(() => appUsers.id, { onDelete: 'set null' }),
+    /** Kept with the message so it still reads right if the person is later removed. */
+    authorName: text('author_name').notNull(),
+    body: text('body').notNull(),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    /** A deleted message stays as a row (so the conversation keeps its order) but its text is cleared. */
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ix_chat_messages_channel').on(t.channelId, t.createdAt)],
+);
+
+/** When each person last read each channel, so the unread count is exact. */
+export const chatReads = pgTable(
+  'chat_reads',
+  {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
+    channelId: uuid('channel_id').notNull().references(() => chatChannels.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => appUsers.id, { onDelete: 'cascade' }),
+    lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('ux_chat_reads').on(t.channelId, t.userId)],
+);
+
+// ---------------------------------------------------------------------------
 // Tenancy: organizations, teams, memberships and the audit trail
 // ---------------------------------------------------------------------------
 // One database serves many companies. A company is an organization; the departments inside it are teams. A person is one

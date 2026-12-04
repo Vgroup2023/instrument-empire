@@ -45,6 +45,7 @@ const RULES: [string, Need][] = [
   ['/dashboard/files', 'all'],
   ['/dashboard/account', 'all'],
   ['/dashboard/inbox', 'all'],
+  ['/dashboard/chat', 'all'],
   ['/dashboard/team', 'manage'],
   // /dashboard/audit-trail and /api/audit are deliberately not listed: unlisted means owners and administrators only.
   ['/dashboard/settings', ['admin']],
@@ -87,6 +88,7 @@ const RULES: [string, Need][] = [
   ['/api/team', 'manage'],
   ['/api/auth', 'all'],
   ['/api/tasks', 'all'],
+  ['/api/chat', 'all'],
   ['/api/options', 'all'],
   ['/api/files', 'all'],
   ['/api/documents', 'all'],

@@ -23,6 +23,15 @@ export class NotFoundError extends Error {
   }
 }
 
+/** The person is signed in but may not do this. */
+export class ForbiddenError extends Error {
+  readonly status = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
+}
+
 /** The request is fine but clashes with the current state (a duplicate, or money already applied). */
 export class ConflictError extends Error {
   readonly status = 409;

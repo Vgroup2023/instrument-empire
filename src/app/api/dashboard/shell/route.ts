@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getTenantContext } from '@/lib/tenancy/context';
 import { countOpen } from '@/lib/team/tasks';
 import { alertCounts } from '@/lib/dashboard/alertCounts';
+import { unreadTotal } from '@/lib/chat/service';
+import { chatUser } from '@/lib/chat/user';
 import { describeContext } from '@/lib/tenancy/shellContext';
 
 export const runtime = 'nodejs';
@@ -16,13 +18,14 @@ export async function GET() {
   try {
     const ctx = await getTenantContext();
     if (!ctx) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
-    const [alerts, team, context] = await Promise.all([
+    const [alerts, team, context, chat] = await Promise.all([
       alertCounts(),
       countOpen(ctx.user).catch(() => 0),
       describeContext(ctx).catch(() => null),
+      chatUser().then((u) => unreadTotal(u)),
     ]);
-    return NextResponse.json({ urgent: alerts.urgent, waiting: alerts.waiting, team, context }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ urgent: alerts.urgent, waiting: alerts.waiting, team, chat, context }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
-    return NextResponse.json({ urgent: 0, waiting: 0, team: 0, context: null });
+    return NextResponse.json({ urgent: 0, waiting: 0, team: 0, chat: 0, context: null });
   }
 }

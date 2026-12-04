@@ -34,7 +34,8 @@
     "qa:docs": "tsx scripts/qa/docs.test.ts",
     "qa:inbox": "tsx scripts/qa/inbox.test.ts",
     "qa:mail": "tsx scripts/qa/mail.test.ts",
-    "qa:calls": "tsx scripts/qa/calls.test.ts"
+    "qa:calls": "tsx scripts/qa/calls.test.ts",
+    "qa:chat": "tsx scripts/qa/chat.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

@@ -132,6 +132,7 @@ function DealDialogInner({
             {deal ? (
               <span className="flex items-center gap-1">
                 <Button type="button" variant="ghost" onClick={remove}>Delete</Button>
+                <Link href={`/dashboard/chat?deal=${deal.id}`} prefetch={false} className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 hover:bg-slate-100">Discuss</Link>
                 <Link href={`/dashboard/crm/deals/${deal.id}/document`} prefetch={false} className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 hover:bg-slate-100">Proposal or quote</Link>
               </span>
             ) : <span />}

@@ -70,6 +70,9 @@ jobs:
       - name: Call tests
         run: npm run qa:calls
 
+      - name: Chat tests
+        run: npm run qa:chat
+
       - name: Build
         run: npm run build
         env:
@@ -138,6 +141,9 @@ jobs:
 
       - name: Call tests (with database)
         run: npm run qa:calls
+
+      - name: Chat tests (with database)
+        run: npm run qa:chat
 
       - name: Bookkeeping tests (with database)
         run: npm run qa:bookkeeping

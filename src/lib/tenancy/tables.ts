@@ -24,6 +24,8 @@ export const TENANT_TABLES: Record<string, Scoping> = {
   documents: org, files: org,
   // Shared task list between departments.
   team_tasks: org,
+  // Team chat: the whole organization shares its channels; who reads which is decided in the application.
+  chat_channels: org, chat_messages: org, chat_reads: org,
   // Sales & CRM, and quoting.
   crm_contacts: team('sales'), crm_deals: team('sales'), crm_activities: team('sales'), crm_drafts: team('sales'),
   crm_reports: team('sales'), crm_targets: team('sales'), crm_alerts: team('sales'),

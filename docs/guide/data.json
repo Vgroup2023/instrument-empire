@@ -207,6 +207,7 @@
     {
       "title": "Workspace",
       "items": [
+        "Chat",
         "Files",
         "Install the app",
         "My account",

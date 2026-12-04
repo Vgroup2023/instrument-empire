@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { QboApiError, QboNotConnectedError } from '@/lib/quickbooks/client';
-import { ConflictError, NotFoundError, ValidationError } from '@/lib/validation';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/validation';
 
 /** The Postgres error code (such as 23503), which postgres-js puts on the error or its cause. */
 function pgCode(err: unknown): string | undefined {
@@ -43,7 +43,7 @@ export function apiErrorResponse(err: unknown): NextResponse {
       status: err.status >= 400 && err.status < 600 ? err.status : 502,
     });
   }
-  if (err instanceof ValidationError || err instanceof NotFoundError || err instanceof ConflictError) {
+  if (err instanceof ValidationError || err instanceof NotFoundError || err instanceof ConflictError || err instanceof ForbiddenError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
   }
   if (err instanceof SyntaxError) {

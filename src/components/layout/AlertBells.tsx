@@ -15,7 +15,7 @@ export function AlertBells() {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, []);
-  const counts = shell ? { urgent: shell.urgent, waiting: shell.waiting, team: shell.team } : null;
+  const counts = shell ? { urgent: shell.urgent, waiting: shell.waiting, team: shell.team, chat: shell.chat ?? 0 } : null;
 
   const bell = (href: string, label: string, n: number, icon: string) => (
     <Link prefetch={false} href={href} aria-label={n ? `${label}: ${n}` : label} className="relative rounded-lg p-2 text-white hover:bg-white/10">
@@ -30,6 +30,7 @@ export function AlertBells() {
       {bell('/dashboard/agents', 'Urgent agent findings', counts?.urgent ?? 0, 'bell')}
       {bell('/dashboard/orders', 'Work waiting on you', counts?.waiting ?? 0, 'inbox')}
       {bell('/dashboard/inbox', 'Team inbox', counts?.team ?? 0, 'users')}
+      {bell('/dashboard/chat', 'Chat', counts?.chat ?? 0, 'chat')}
     </div>
   );
 }

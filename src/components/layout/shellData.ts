@@ -11,6 +11,7 @@ export interface Shell {
   urgent: number;
   waiting: number;
   team: number;
+  chat: number;
   context: ShellContext | null;
 }
 

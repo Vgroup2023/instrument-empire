@@ -232,6 +232,13 @@
       "when": 1796052727610,
       "tag": "0032_default_org_strict",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796415736302,
+      "tag": "0033_team_chat",
+      "breakpoints": true
     }
   ]
 }

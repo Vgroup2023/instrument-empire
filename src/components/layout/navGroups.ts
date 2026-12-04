@@ -93,6 +93,7 @@ export const navGroups: NavGroup[] = [
   {
     title: 'Workspace',
     items: [
+      { href: '/dashboard/chat', label: 'Chat', icon: '💬', description: 'Talk to your team: everyone, your department, a deal or one colleague, without leaving the work.' },
       { href: '/dashboard/files', label: 'Files', icon: '📁', description: 'Upload, open and download documents and photos from any device.' },
       { href: '/install', label: 'Install the app', icon: '⬇️', description: 'Add GloblexAI Office ERP to your desktop or phone.' },
       { href: '/dashboard/account', label: 'My account', icon: '🔑', description: 'Your name, role and password.' },

@@ -15,7 +15,7 @@ async function handlePOST(request: NextRequest) {
   if (!to) return xmlResponse('<?xml version="1.0" encoding="UTF-8"?><Response><Say>That number could not be called.</Say></Response>');
   const by = t.query.get('by') ?? '';
   const q = new URLSearchParams({ dir: 'out', contact: to, by });
-  return xmlResponse(bridgeTwiml({ to, callerId: twilio.from, record: callSettings.record, whisperUrl: `${t.base}/api/integrations/twilio/whisper`, statusUrl: `${t.base}/api/integrations/twilio/status?${q}` }));
+  return xmlResponse(bridgeTwiml({ to, callerId: twilio.from, record: callSettings.record, transcribe: callSettings.transcribe, language: callSettings.language, whisperUrl: `${t.base}/api/integrations/twilio/whisper`, statusUrl: `${t.base}/api/integrations/twilio/status?${q}`, transcriptUrl: `${t.base}/api/integrations/twilio/transcript?${q}` }));
 }
 
 export const POST = asJob(handlePOST);

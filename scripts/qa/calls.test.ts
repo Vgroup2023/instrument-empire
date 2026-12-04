@@ -67,6 +67,72 @@ async function main() {
   assert.equal(log.formatDuration(125), '2m 05s');
   assert.equal(log.formatDuration(null), '–');
 
+
+  // ---- the browser phone and transcripts ----
+  const { createHmac } = await import('crypto');
+  const phone = await import('../../src/lib/calls/phone');
+  const token = tw.createVoiceToken({ accountSid: 'ACtest', apiKeySid: 'SKkey', apiKeySecret: 'shh', appSid: 'APapp', identity: 'office', ttlSeconds: 600, nowMs: 1_800_000_000_000 });
+  const [h, p, sg] = token.split('.');
+  assert.equal(sg, createHmac('sha256', 'shh').update(`${h}.${p}`).digest('base64url'), 'the token is signed with the API key secret');
+  const claims = JSON.parse(Buffer.from(p!, 'base64url').toString());
+  assert.deepEqual([claims.iss, claims.sub, claims.exp - claims.nbf, claims.grants.identity, claims.grants.voice.outgoing.application_sid, claims.grants.voice.incoming.allow], ['SKkey', 'ACtest', 600, 'office', 'APapp', true]);
+  assert.equal(JSON.parse(Buffer.from(h!, 'base64url').toString()).cty, 'twilio-fpa;v=1');
+  assert.ok(!token.includes('shh'), 'the secret is never in the token');
+
+  assert.equal(tw.callNotice(false, false), null);
+  assert.match(tw.callNotice(true, false)!, /recorded\.$/);
+  assert.match(tw.callNotice(false, true)!, /transcribed\.$/);
+  assert.match(tw.callNotice(true, true)!, /recorded and transcribed/);
+  const tx = tw.clientTwiml({ to: '+15551230000', callerId: '+17135550100', record: false, transcribe: true, whisperUrl: 'https://x/w', statusUrl: 'https://x/s?a=1&b=2', transcriptUrl: 'https://x/t?a=1&b=2', language: 'es-US' });
+  assert.ok(tx.includes('<Start><Transcription') && tx.includes('languageCode="es-US"') && tx.includes('track="both_tracks"') && tx.includes('t?a=1&amp;b=2'));
+  assert.ok(tx.includes('<Number url="https://x/w">'), 'transcribing counts as something the other person must be told about');
+  assert.ok(!tx.includes('<Say>') && !tx.includes('record='), 'the browser caller hears no greeting; recording stays off');
+  assert.ok(!tw.clientTwiml({ to: '+1555', callerId: '+1', record: false, whisperUrl: 'w', statusUrl: 's' }).includes('Transcription'), 'no transcription unless asked');
+  assert.ok(tw.bridgeTwiml({ to: '+1555', callerId: '+1', record: false, transcribe: true, whisperUrl: 'w', statusUrl: 's', transcriptUrl: 't' }).includes('may be transcribed'));
+  const ring = tw.inboundTwiml({ forwardTo: '+15559990000', record: false, browserIdentity: 'office', actionUrl: 'a', recordingUrl: 'r' });
+  assert.ok(ring.includes('<Number>+15559990000</Number><Client>office</Client>'), 'a phone and the browsers taking calls ring together');
+  assert.ok(tw.inboundTwiml({ forwardTo: '', record: false, browserIdentity: 'office', actionUrl: 'a', recordingUrl: 'r' }).includes('<Client>office</Client>'), 'browsers alone are enough');
+  assert.ok(!tw.inboundTwiml({ forwardTo: '', record: false, actionUrl: 'a', recordingUrl: 'r' }).includes('<Dial'), 'nobody to ring: take a message');
+
+  // Transcript events from Twilio.
+  assert.equal(tw.parseTranscriptEvent({ TranscriptionEvent: 'transcription-started', CallSid: 'CA9' })!.event, 'started');
+  const ev = tw.parseTranscriptEvent({ TranscriptionEvent: 'transcription-content', CallSid: 'CA9', Track: 'inbound_track', Final: 'true', TranscriptionData: JSON.stringify({ transcript: ' Hello there ', confidence: 0.9 }) })!;
+  assert.deepEqual([ev.event, ev.text, ev.track, ev.final], ['content', 'Hello there', 'inbound_track', true]);
+  assert.equal(tw.parseTranscriptEvent({ TranscriptionEvent: 'transcription-content', CallSid: 'CA9', Final: 'false', TranscriptionData: '{"transcript":"he"}' })!.final, false);
+  assert.equal(tw.parseTranscriptEvent({ TranscriptionEvent: 'transcription-content', CallSid: 'CA9', TranscriptionData: 'not json' })!.text, '');
+  assert.equal(tw.parseTranscriptEvent({ TranscriptionEvent: 'something-else', CallSid: 'CA9' }), null);
+  assert.equal(tw.parseTranscriptEvent({ TranscriptionEvent: 'transcription-stopped' }), null, 'no call id, no event');
+  assert.deepEqual([tw.speakerFor('out', 'inbound_track'), tw.speakerFor('out', 'outbound_track'), tw.speakerFor('in', 'inbound_track'), tw.speakerFor('in', 'outbound_track')], ['Us', 'Them', 'Them', 'Us']);
+  assert.equal(tw.transcriptLine('in', { track: 'inbound_track', text: 'Is the order ready?' }), 'Them: Is the order ready?');
+
+  // The phone's states.
+  const run = (...es: Parameters<typeof phone.phoneReducer>[1][]) => es.reduce(phone.phoneReducer, phone.initialPhone);
+  assert.equal(run({ type: 'dial', peer: 'x' }).phase, 'off', 'cannot dial before the phone is open');
+  assert.equal(run({ type: 'ready' }).phase, 'idle');
+  const talking = run({ type: 'ready' }, { type: 'dial', peer: 'Dana' }, { type: 'ringing' }, { type: 'accepted', at: 5 });
+  assert.deepEqual([talking.phase, talking.peer, talking.startedAt], ['in-call', 'Dana', 5]);
+  assert.equal(phone.phoneReducer(talking, { type: 'mute', muted: true }).muted, true);
+  assert.equal(phone.phoneReducer(phone.phoneReducer(talking, { type: 'mute', muted: true }), { type: 'ended' }).muted, false, 'a new call starts unmuted');
+  assert.equal(phone.phoneReducer(talking, { type: 'incoming', peer: 'Pat' }).peer, 'Dana', 'a second caller does not replace the call in progress');
+  const incoming = run({ type: 'ready' }, { type: 'incoming', peer: 'Pat' });
+  assert.equal(incoming.phase, 'incoming');
+  assert.equal(phone.phoneReducer(incoming, { type: 'accepted', at: 9 }).phase, 'in-call');
+  assert.equal(phone.phoneReducer(incoming, { type: 'ended' }).phase, 'idle', 'declined or missed goes back to idle');
+  assert.equal(run({ type: 'ready' }, { type: 'taking-calls', on: true }, { type: 'dial', peer: 'x' }, { type: 'ended' }).takingCalls, true, 'taking calls survives a call');
+  const failed = run({ type: 'ready' }, { type: 'dial', peer: 'x' }, { type: 'failed', message: 'Microphone blocked' });
+  assert.deepEqual([failed.phase, failed.error, phone.busy(failed)], ['error', 'Microphone blocked', false]);
+  assert.equal(phone.phoneReducer(failed, { type: 'ready' }).phase, 'idle', 'trying again recovers');
+  assert.equal(phone.clock(65_000), '1:05');
+  assert.ok(phone.busy(talking) && !phone.busy(phone.initialPhone));
+
+  // Settings: the browser phone needs all three of its settings.
+  assert.equal(tw.callSettings.softphone, false);
+  process.env.TWILIO_API_KEY_SID = 'SKkey'; process.env.TWILIO_API_KEY_SECRET = 'shh'; process.env.TWILIO_TWIML_APP_SID = 'APapp';
+  assert.equal(tw.callSettings.softphone, true);
+  process.env.CALLS_BROWSER_IDENTITY = 'front desk!';
+  assert.equal(tw.callSettings.browserIdentity, 'frontdesk', 'the name is made safe for Twilio');
+  delete process.env.CALLS_BROWSER_IDENTITY;
+
   if (process.env.DATABASE_URL) await withDb(tw);
   console.log('calls: ok');
   process.exit(0);
@@ -125,6 +191,42 @@ async function withDb(tw: typeof import('../../src/lib/calls/twilio')) {
   assert.equal(ok.status, 200);
   assert.match(await ok.text(), /<Number>\+15551230000<\/Number>/);
   assert.equal((await call(bridge, '/api/integrations/twilio/bridge?to=%2B15551230000', { CallSid: 'CAqa4' }, false)).status, 401);
+
+
+  // ---- transcripts and the browser phone, through the real routes ----
+  const { POST: transcript } = await import('../../src/app/api/integrations/twilio/transcript/route');
+  const { POST: client } = await import('../../src/app/api/integrations/twilio/client/route');
+  const content = (sid: string, track: string, text: string, final = 'true') => ({ TranscriptionEvent: 'transcription-content', CallSid: sid, Track: track, Final: final, TranscriptionData: JSON.stringify({ transcript: text }) });
+  const T = '/api/integrations/twilio/transcript?dir=in&from=%2B15551230000';
+  // Words can arrive before the call report: the call is recorded by its first sentence, and the report completes it.
+  await call(transcript, T, content('CAqa5', 'inbound_track', 'Hi, is my order ready?'));
+  await call(transcript, T, content('CAqa5', 'outbound_track', 'Yes, it ships today.'));
+  await call(transcript, T, content('CAqa5', 'inbound_track', 'partial words', 'false'));
+  await call(transcript, T, { TranscriptionEvent: 'transcription-started', CallSid: 'CAqa5' });
+  const rows5 = await db.select().from(crmActivities).where(eq(crmActivities.externalId, 'twilio:CAqa5'));
+  assert.equal(rows5.length, 1, 'one call, however many sentences');
+  assert.equal(rows5[0]!.contactId, c!.id, 'matched to the contact by the caller\u2019s number');
+  assert.equal(rows5[0]!.detail, 'Transcript:\nThem: Hi, is my order ready?\nUs: Yes, it ships today.', 'finished sentences only, in order, labelled');
+  await call(status, '/api/integrations/twilio/status?dir=in', { CallSid: 'CAqa5', CallStatus: 'completed', From: '+15551230000', CallDuration: '75' });
+  const done5 = (await db.select().from(crmActivities).where(eq(crmActivities.externalId, 'twilio:CAqa5')))[0]!;
+  assert.deepEqual([done5.summary, done5.durationSeconds], ['Incoming call', 75], 'the report completes the call');
+  assert.match(done5.detail ?? '', /^Transcript:/, 'and keeps its transcript');
+
+  // A call we placed is labelled the other way round, and the transcript goes on the contact it was for.
+  const O = '/api/integrations/twilio/transcript?dir=out&contact=%2B15551230000&by=Sam';
+  await call(transcript, O, content('CAqa6', 'inbound_track', 'Hello, this is Sam.'));
+  await call(transcript, O, content('CAqa6', 'outbound_track', 'Hi Sam.'));
+  const out6 = (await db.select().from(crmActivities).where(eq(crmActivities.externalId, 'twilio:CAqa6')))[0]!;
+  assert.equal(out6.direction, 'out');
+  assert.equal(out6.contactId, c!.id);
+  assert.equal(out6.detail, 'Transcript:\nUs: Hello, this is Sam.\nThem: Hi Sam.');
+  assert.equal((await call(transcript, T, content('CAqa7', 'inbound_track', 'x'), false)).status, 401, 'only Twilio may add to a transcript');
+
+  // A call placed from the browser is connected to the number it sent, and refused without a good one.
+  const placed = await call(client, '/api/integrations/twilio/client', { CallSid: 'CAqa8', To: '(555) 123-0000', by: 'Sam' });
+  assert.match(await placed.text(), /<Number>\+15551230000<\/Number>/);
+  assert.match(await (await call(client, '/api/integrations/twilio/client', { CallSid: 'CAqa9', To: 'abc' })).text(), /could not be called/);
+  assert.equal((await call(client, '/api/integrations/twilio/client', { CallSid: 'CAqa8', To: '5551230000' }, false)).status, 401);
 
   const { loadCalls } = await import('../../src/lib/calls/load');
   assert.ok((await loadCalls()).filter((x) => x.contactId === c!.id).length >= 3);

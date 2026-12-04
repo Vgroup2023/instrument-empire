@@ -8,6 +8,9 @@ import { Input, Label, Select, Textarea } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { crmCall, loadActor } from '@/components/crm/api';
+import { SoftphonePanel } from './SoftphonePanel';
+import { useSoftphone } from './useSoftphone';
+import { callNotice } from '@/lib/calls/twilio-notice';
 import { callStats, filterCalls, formatDuration, isMissedCall, needsFollowUp, statusOf, type CallFilter, type CallRow } from '@/lib/calls/log';
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -17,9 +20,10 @@ const savePhone = (p: string) => { try { localStorage.setItem(PHONE_KEY, p); } c
 
 export function CallsClient({ initialCalls, callable, voice }: {
   initialCalls: CallRow[]; callable: { id: string; name: string; phone: string; company: string | null }[];
-  voice: { configured: boolean; record: boolean; forwarding: boolean; baseUrl: string };
+  voice: { configured: boolean; record: boolean; transcribe: boolean; softphone: boolean; forwarding: boolean; baseUrl: string };
 }) {
   const { notify } = useToast();
+  const phone = useSoftphone();
   const [calls, setCalls] = useState(initialCalls);
   const [filter, setFilter] = useState<CallFilter>(initialCalls.some(needsFollowUp) ? 'follow-up' : 'all');
   const [q, setQ] = useState('');
@@ -58,8 +62,12 @@ export function CallsClient({ initialCalls, callable, voice }: {
           Point your Twilio number&apos;s <em>a call comes in</em> setting at <code className="break-all">{voice.baseUrl}/api/integrations/twilio/inbound</code> and its status callback at <code className="break-all">{voice.baseUrl}/api/integrations/twilio/status</code>.
           {voice.forwarding ? ' Incoming calls ring your forwarding number.' : ' Incoming calls take a message (set CALLS_FORWARD_TO to ring a phone first).'}
           {voice.record ? ' Recording is on: both people hear a notice.' : ' Recording is off.'}
+          {voice.transcribe ? ' Transcripts are on: calls are typed up as they happen and added to the call.' : ' Transcripts are off.'}
+          {!voice.softphone ? ' The browser phone is not set up (see the guide, Part 16.1).' : ''}
         </div>
       )}
+
+      {voice.softphone ? <SoftphonePanel phone={phone} notice={callNotice(voice.record, voice.transcribe)} /> : null}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {([['Calls', stats.total], ['Incoming', stats.incoming], ['Outgoing', stats.outgoing], ['Missed', stats.missed], ['Average length', formatDuration(stats.avgSeconds)]] as const).map(([label, v]) => (
@@ -95,7 +103,8 @@ export function CallsClient({ initialCalls, callable, voice }: {
                   <span className="mt-0.5 block text-xs text-slate-500">{when(c.createdAt)} · {formatDuration(c.durationSeconds)}{c.phone ? ` · ${c.phone}` : ''}{c.detail ? ` · ${c.detail.replace(/\s+/g, ' ').slice(0, 90)}` : ''}</span>
                 </button>
                 <div className="flex flex-wrap gap-2">
-                  {c.contactId && c.phone ? <Button size="sm" onClick={() => setDialing({ id: c.contactId!, name: c.contactName, phone: c.phone! })} disabled={!voice.configured}>Call</Button> : null}
+                  {c.contactId && c.phone && voice.softphone ? <Button size="sm" onClick={() => void phone.dial(c.phone!, c.contactName)}>Call here</Button> : null}
+                  {c.contactId && c.phone ? <Button size="sm" variant={voice.softphone ? 'secondary' : 'primary'} onClick={() => setDialing({ id: c.contactId!, name: c.contactName, phone: c.phone! })} disabled={!voice.configured}>{voice.softphone ? 'Ring my phone' : 'Call'}</Button> : null}
                   {needsFollowUp(c) ? <Button size="sm" variant="secondary" onClick={() => handled(c)}>Mark handled</Button> : null}
                   <Link prefetch={false} href="/dashboard/crm" className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">Open in CRM</Link>
                 </div>

@@ -61,6 +61,9 @@ jobs:
       - name: Business document template tests
         run: npm run qa:docs
 
+      - name: Unified inbox tests
+        run: npm run qa:inbox
+
       - name: Build
         run: npm run build
         env:
@@ -120,6 +123,9 @@ jobs:
 
       - name: Agent chain tests (with database)
         run: npm run qa:chain
+
+      - name: Unified inbox tests (with database)
+        run: npm run qa:inbox
 
       - name: Bookkeeping tests (with database)
         run: npm run qa:bookkeeping

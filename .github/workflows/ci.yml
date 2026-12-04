@@ -67,6 +67,9 @@ jobs:
       - name: Mail tests
         run: npm run qa:mail
 
+      - name: Call tests
+        run: npm run qa:calls
+
       - name: Build
         run: npm run build
         env:
@@ -132,6 +135,9 @@ jobs:
 
       - name: Mail tests (with database)
         run: npm run qa:mail
+
+      - name: Call tests (with database)
+        run: npm run qa:calls
 
       - name: Bookkeeping tests (with database)
         run: npm run qa:bookkeeping

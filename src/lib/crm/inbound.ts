@@ -40,7 +40,9 @@ export async function raiseInboundAlert(
  */
 export async function afterInbound(r: InboundResult, opts: { llm?: LlmClient } = {}): Promise<void> {
   const a = r.activity;
-  if (r.duplicate || a.direction !== 'in' || !['email', 'sms', 'note'].includes(a.kind)) return;
+  if (r.duplicate || a.direction !== 'in' || !['email', 'sms', 'note', 'call'].includes(a.kind)) return;
+  // A call is only read when there is something to read: a voicemail's note or a transcript.
+  if (a.kind === 'call' && !a.detail) return;
   try {
     const t = await triageMessage(
       { subject: a.kind === 'sms' ? null : a.summary, body: `${a.summary}\n${a.detail ?? ''}`, contactName: r.contact.name },

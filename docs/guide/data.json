@@ -152,6 +152,7 @@
     {
       "title": "Sales & CRM",
       "items": [
+        "Calls",
         "CRM",
         "Mail",
         "Quoting rules",

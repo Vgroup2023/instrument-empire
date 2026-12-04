@@ -57,6 +57,7 @@ const RULES: [string, Need][] = [
   ['/dashboard/quoting-rules', SO],
   ['/dashboard/crm', ['sales']],
   ['/dashboard/mail', ['sales']],
+  ['/dashboard/calls', ['sales']],
   ['/dashboard/invoices', FS],
   ['/dashboard/estimates', FS],
   ['/dashboard/customers', FSO],

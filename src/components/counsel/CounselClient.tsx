@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -8,6 +9,7 @@ import { Label, Select, Textarea } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { AREA_GROUPS, PRACTICE_AREAS, US_STATES } from '@/lib/counsel/areas';
 import { DRAFT_TEMPLATES } from '@/lib/counsel/templates';
+import { DOC_TEMPLATES } from '@/lib/docs/templates';
 import { DISCLAIMER, detectUrgent } from '@/lib/counsel/guard';
 import type { ContractReview } from '@/lib/counsel/review';
 import { call } from '@/components/rfqs/api';
@@ -15,7 +17,7 @@ import { MAX_DOCS, MAX_TOTAL_DOC_CHARS } from '@/lib/counsel/documents';
 import { ACCEPT, extractFile, type ExtractedFile } from './extract';
 import { Markdown } from './Markdown';
 
-type Tab = 'ask' | 'review' | 'draft' | 'areas';
+type Tab = 'ask' | 'review' | 'templates' | 'draft' | 'areas';
 interface Turn { role: 'user' | 'assistant'; content: string }
 
 const PROFILE_KEY = 'counsel.profile';
@@ -119,13 +121,14 @@ export function CounselClient({ claudeOn }: { claudeOn: boolean }) {
       </Card>
 
       <div className="flex flex-wrap gap-1 border-b border-slate-200">
-        {([['ask', 'Ask Counsel'], ['review', 'Review a contract'], ['draft', 'Draft a document'], ['areas', 'What Counsel covers']] as const).map(([id, label]) => (
+        {([['ask', 'Ask Counsel'], ['review', 'Review a contract'], ['templates', 'Contract templates'], ['draft', 'Draft a document'], ['areas', 'What Counsel covers']] as const).map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === id ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{label}</button>
         ))}
       </div>
 
       {tab === 'ask' ? <AskTab ctx={ctx} claudeOn={claudeOn} notify={notify} /> : null}
       {tab === 'review' ? <ReviewTab ctx={ctx} claudeOn={claudeOn} notify={notify} /> : null}
+      {tab === 'templates' ? <TemplatesTab /> : null}
       {tab === 'draft' ? <DraftTab ctx={ctx} claudeOn={claudeOn} notify={notify} area={area} /> : null}
       {tab === 'areas' ? <AreasTab onPick={(id) => { setArea(id); setTab('ask'); }} /> : null}
 
@@ -476,5 +479,24 @@ function AreasTab({ onPick }: { onPick: (id: string) => void }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Fixed contract and agreement templates: the same wording every time, filled in from a form. */
+function TemplatesTab() {
+  const contracts = DOC_TEMPLATES.filter((t) => t.kind === 'contract');
+  return (
+    <Card>
+      <CardHeader><div><CardTitle>Contract and agreement templates</CardTitle><CardDescription>Fixed, professionally laid-out templates. You fill in the details and the finished agreement appears beside the form, ready to review, print or save as a PDF, download for Word, or send. For something custom, use Draft a document. Have an attorney review any agreement before it is signed.</CardDescription></div></CardHeader>
+      <CardBody className="grid gap-3 sm:grid-cols-2">
+        {contracts.map((t) => (
+          <Link key={t.id} href={`/dashboard/counsel/templates/${t.id}`} prefetch={false} className="push push-light block rounded-xl2 border border-slate-200 bg-surface p-4 hover:border-brand-400">
+            <span className="text-sm font-semibold text-slate-900">{t.title}</span>
+            <span className="mt-1 block text-xs text-slate-500">{t.blurb}</span>
+            <span className="mt-2 block text-xs font-medium text-brand-700">Fill in and review →</span>
+          </Link>
+        ))}
+      </CardBody>
+    </Card>
   );
 }

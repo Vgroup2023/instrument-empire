@@ -128,7 +128,12 @@ function DealDialogInner({
           ) : null}
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           <div className="flex items-center justify-between pt-1">
-            {deal ? <Button type="button" variant="ghost" onClick={remove}>Delete</Button> : <span />}
+            {deal ? (
+              <span className="flex items-center gap-1">
+                <Button type="button" variant="ghost" onClick={remove}>Delete</Button>
+                <Link href={`/dashboard/crm/deals/${deal.id}/document`} prefetch={false} className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 hover:bg-slate-100">Proposal or quote</Link>
+              </span>
+            ) : <span />}
             <div className="flex gap-2">
               <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>{deal ? 'Close' : 'Cancel'}</Button>
               <Button type="submit" loading={busy}>{deal ? 'Save changes' : 'Add deal'}</Button>

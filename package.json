@@ -30,7 +30,8 @@
     "qa:tenancy": "tsx scripts/qa/tenancy.test.ts && tsx scripts/qa/routeguards.test.ts",
     "qa:tenancy-api": "tsx scripts/qa/tenancy-api.test.ts",
     "qa:handoffs": "tsx scripts/qa/handoffs.test.ts",
-    "qa:chain": "tsx scripts/qa/chain.test.ts"
+    "qa:chain": "tsx scripts/qa/chain.test.ts",
+    "qa:docs": "tsx scripts/qa/docs.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

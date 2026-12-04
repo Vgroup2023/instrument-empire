@@ -1,13 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-
-interface Ctx {
-  organizations: { id: string; name: string }[];
-  active: { organizationId: string; organizationName: string | null; teamId: string | null };
-  teams: { id: string; name: string }[];
-}
+import { useShell } from './shellData';
 
 /**
  * Shows which organization (and team) you are working in, and lets you switch between the ones you belong to. The server
@@ -16,14 +11,8 @@ interface Ctx {
  */
 export function OrgSwitcher() {
   const router = useRouter();
-  const [ctx, setCtx] = useState<Ctx | null>(null);
+  const ctx = useShell()?.context ?? null;
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    fetch('/api/auth/context', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((c) => { if (live) setCtx(c); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
 
   if (!ctx) return null;
   async function switchTo(body: { organizationId?: string; teamId?: string | null }) {

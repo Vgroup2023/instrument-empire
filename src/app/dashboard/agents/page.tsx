@@ -5,6 +5,8 @@ import { agentOverview, listFindings, listRestrictedParties } from '@/lib/agents
 import { DEPARTMENTS, type Department } from '@/lib/agents/types';
 import { syncStatus } from '@/lib/refdata/load';
 import { llmEnabled } from '@/lib/llm/json';
+import { chainCounts } from '@/lib/agents/chainStatus';
+import { guidanceFrom } from '@/lib/agents/chain';
 import { AgentsPageClient } from '@/components/agents/AgentsPageClient';
 
 export const dynamic = 'force-dynamic';
@@ -14,10 +16,12 @@ const FINDINGS_ON_SCREEN = 100;
 
 export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ dept?: string }> }) {
   const { dept } = await searchParams;
+  let counts: Awaited<ReturnType<typeof chainCounts>> = {};
   let data: [Awaited<ReturnType<typeof agentOverview>>, Awaited<ReturnType<typeof listFindings>>, Awaited<ReturnType<typeof listRestrictedParties>>, Awaited<ReturnType<typeof syncStatus>>] | null = null;
   let loadError: unknown = null;
   try {
     data = await Promise.all([agentOverview(), listFindings('open', FINDINGS_ON_SCREEN), listRestrictedParties(), syncStatus()]);
+    counts = await chainCounts();
   } catch (err) {
     loadError = err;
   }
@@ -39,6 +43,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       initialDepartment={DEPARTMENTS.some((d) => d.id === dept) ? (dept as Department) : 'all'}
       refdata={refdata}
       claudeOn={llmEnabled()}
+      chain={{ counts, guidance: guidanceFrom(counts) }}
       generatedAt={new Date().toISOString()}
       restricted={restricted.map((r) => ({ id: r.id, name: r.name, listName: r.listName }))}
     />

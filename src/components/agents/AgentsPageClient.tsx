@@ -10,6 +10,8 @@ import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Label, Textarea } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
+import { ChainPanel } from './ChainPanel';
+import type { ChainCounts, Guidance } from '@/lib/agents/chain';
 import { AGENTS, DESK_AGENTS, DEPARTMENTS, type AgentId, type Department } from '@/lib/agents/types';
 
 interface FindingRow {
@@ -42,6 +44,7 @@ export function AgentsPageClient({
   initialDepartment,
   refdata,
   claudeOn,
+  chain,
 }: {
   overview: { lastRun: Record<string, string | null>; openCount: Record<string, number> };
   findings: FindingRow[];
@@ -51,6 +54,7 @@ export function AgentsPageClient({
   initialDepartment: Department | 'all';
   refdata: { hts: { at: string; rows: number } | null; csl: { at: string; rows: number } | null };
   claudeOn: boolean;
+  chain: { counts: ChainCounts; guidance: Guidance[] };
 }) {
   const router = useRouter();
   const { notify } = useToast();
@@ -99,13 +103,15 @@ export function AgentsPageClient({
     <div className="space-y-6">
       <PageHeader
         title="AI agents"
-        description="Six agents check your shipments and accounts every day and queue what needs a person."
+        description="The agents work as one chain, from the first customer message to the money arriving, and tell you what to do next."
         actions={
           <Button onClick={runNow} loading={running}>
             Run all now
           </Button>
         }
       />
+
+      <ChainPanel counts={chain.counts} guidance={chain.guidance} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {AGENTS.map((a) => {

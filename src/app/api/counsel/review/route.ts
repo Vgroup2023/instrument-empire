@@ -4,7 +4,8 @@ import { apiErrorResponse } from '@/lib/apiError';
 import { readJson } from '@/lib/http';
 import { ValidationError } from '@/lib/validation';
 import { llmEnabled } from '@/lib/llm/json';
-import { reviewContract, type Side } from '@/lib/counsel/review';
+import { runReview, MAX_PLAYBOOK_CHARS } from '@/lib/counsel/review';
+import { findState } from '@/lib/counsel/areas';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,17 +38,18 @@ async function handlePOST(request: NextRequest) {
         throw new ValidationError('Upload a PDF or Word (.docx) file, or paste the text.');
       }
     }
-    if (!text && !pdfBase64) throw new ValidationError('Paste the contract text or upload a PDF or Word file.');
-    if (text && text.length < 200 && !pdfBase64) throw new ValidationError('That is too short to review. Paste the full agreement.');
-
-    const side: Side = body.side === 'buyer' || body.side === 'seller' ? body.side : 'neutral';
-    const review = await reviewContract({
-      text,
+    const sOpt = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
+    const jurisdiction = sOpt(body.jurisdiction, 120) ?? findState(body.state);
+    // No readable text is a valid answer (INSUFFICIENT_INPUT), not an error.
+    const review = await runReview({
+      documentText: text,
       pdfBase64,
-      side,
+      documentType: sOpt(body.documentType, 30),
+      clientRole: sOpt(body.clientRole, 60),
+      jurisdiction,
+      playbookRules: sOpt(body.playbookRules, MAX_PLAYBOOK_CHARS),
       areaId: typeof body.area === 'string' ? body.area : undefined,
-      state: typeof body.state === 'string' ? body.state : undefined,
-      goals: typeof body.goals === 'string' ? body.goals : undefined,
+      goals: sOpt(body.goals, 1000),
       profile: typeof body.profile === 'string' ? body.profile : undefined,
     });
     if (!review) {

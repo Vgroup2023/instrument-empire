@@ -56,6 +56,7 @@ const RULES: [string, Need][] = [
   ['/dashboard/rfqs', SO],
   ['/dashboard/quoting-rules', SO],
   ['/dashboard/crm', ['sales']],
+  ['/dashboard/mail', ['sales']],
   ['/dashboard/invoices', FS],
   ['/dashboard/estimates', FS],
   ['/dashboard/customers', FSO],

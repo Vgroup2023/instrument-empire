@@ -153,6 +153,7 @@
       "title": "Sales & CRM",
       "items": [
         "CRM",
+        "Mail",
         "Quoting rules",
         "RFQs to quotes"
       ]

@@ -632,9 +632,17 @@ Uploaded W-2 and T4 files are never stored, so the reviewer cannot re-read them;
   estate, civil and government matters (27 practice areas in `src/lib/counsel/areas.ts`, each with the
   U.S. statutes and agencies it must anchor on). Answers follow one structure: bottom line,
   assumptions, analysis, risks, next steps, and when a licensed attorney is needed.
-- **Review a contract** takes a PDF, a Word file or pasted text and returns findings ranked high,
-  medium or low, with key terms, missing protections and replacement wording. Output is validated
-  field by field before it reaches the screen.
+- **Review a document** (Legal & Contract Review layer) takes a contract, agreement, policy or case
+  file as a PDF, Word file or pasted text, plus your role (vendor, customer, licensor, licensee,
+  plaintiff, defendant), jurisdiction and optional playbook rules. It returns one JSON object:
+  status, metadata, assumption flags, a three-sentence summary, findings (`F-01`…, severity
+  CRITICAL / MODERATE / LOW, verbatim quote of at most 50 words, recommended action, proposed
+  redline), missing provisions and human-review triggers. The model reads; the code enforces: quotes
+  that are not in the document are blanked, citations not in the supplied materials are removed,
+  every finding is marked for attorney verification, CRITICAL findings are listed for escalation,
+  missing inputs are flagged as assumptions, an empty document returns `INSUFFICIENT_INPUT` without
+  a model call, and a case file that mentions a served paper or similar deadline returns
+  `ESCALATE_IMMEDIATELY`. The layer only analyses; it never sends, signs or routes anything.
 - **Draft a document** writes first drafts (NDA, supply, MSA, distribution, LLC operating agreement,
   international sale, promissory note and security agreement, demand letter, CBP response outline,
   export policy, and more) with `[BRACKETED]` blanks and drafting notes.

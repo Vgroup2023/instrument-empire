@@ -11,7 +11,7 @@ import { AREA_GROUPS, PRACTICE_AREAS, US_STATES } from '@/lib/counsel/areas';
 import { DRAFT_TEMPLATES } from '@/lib/counsel/templates';
 import { DOC_TEMPLATES } from '@/lib/docs/templates';
 import { DISCLAIMER, detectUrgent } from '@/lib/counsel/guard';
-import type { ContractReview } from '@/lib/counsel/review';
+import { CLIENT_ROLES, type ReviewResult } from '@/lib/counsel/review';
 import { call } from '@/components/rfqs/api';
 import { MAX_DOCS, MAX_TOTAL_DOC_CHARS } from '@/lib/counsel/documents';
 import { ACCEPT, extractFile, type ExtractedFile } from './extract';
@@ -43,7 +43,7 @@ function writeStore(key: string, value: string) {
   listeners.forEach((l) => l());
 }
 
-const SEVERITY_TONE = { high: 'danger', medium: 'warning', low: 'neutral' } as const;
+const SEVERITY_TONE = { CRITICAL: 'danger', MODERATE: 'warning', LOW: 'neutral' } as const;
 
 /** Streams a chat reply from the server into onText, calling it with the full text so far. */
 async function streamChat(payload: unknown, onText: (t: string) => void, signal: AbortSignal): Promise<void> {
@@ -306,21 +306,49 @@ function AskTab({ ctx, claudeOn, notify }: { ctx: Ctx; claudeOn: boolean; notify
   );
 }
 
+const PLAYBOOK_KEY = 'counsel.playbook';
+const subPlaybook = (cb: () => void) => { window.addEventListener('storage', cb); return () => window.removeEventListener('storage', cb); };
+const readPlaybook = () => { try { return localStorage.getItem(PLAYBOOK_KEY) ?? ''; } catch { return ''; } };
+
+const STATUS_NOTE: Record<ReviewResult['status'], string> = {
+  COMPLETE: 'Review complete',
+  INSUFFICIENT_INPUT: 'Nothing readable to review',
+  ESCALATE_IMMEDIATELY: 'Escalate to a licensed attorney now',
+};
+
 function ReviewTab({ ctx, claudeOn, notify }: { ctx: Ctx; claudeOn: boolean; notify: Notify }) {
   const [text, setText] = useState('');
   const att = useAttachments(notify);
-  const [side, setSide] = useState('neutral');
+  const [docType, setDocType] = useState('contract');
+  const [role, setRole] = useState('');
+  const [jurisdiction, setJurisdiction] = useState('');
+  const playbookSaved = useSyncExternalStore(subPlaybook, readPlaybook, () => '');
+  const [playbookEdit, setPlaybookEdit] = useState<string | null>(null);
+  const playbook = playbookEdit ?? playbookSaved;
   const [goals, setGoals] = useState('');
   const [busy, setBusy] = useState(false);
-  const [review, setReview] = useState<ContractReview | null>(null);
+  const [review, setReview] = useState<ReviewResult | null>(null);
+
+  function savePlaybook(v: string) {
+    setPlaybookEdit(v);
+    try { localStorage.setItem(PLAYBOOK_KEY, v); } catch { /* private mode: the playbook still applies to this review */ }
+  }
 
   async function run() {
     setBusy(true);
     setReview(null);
     try {
       const fromFiles = att.docs.map((d) => `=== ${d.name} ===\n${d.text}`).join('\n\n');
-      const payload: Record<string, unknown> = { text: [fromFiles, text].filter(Boolean).join('\n\n'), side, goals, ...ctx };
-      const res = await call<{ review: ContractReview }>('POST', '/api/counsel/review', payload);
+      const payload: Record<string, unknown> = {
+        text: [fromFiles, text].filter(Boolean).join('\n\n'),
+        documentType: docType,
+        clientRole: role,
+        jurisdiction,
+        playbookRules: playbook,
+        goals,
+        ...ctx,
+      };
+      const res = await call<{ review: ReviewResult }>('POST', '/api/counsel/review', payload);
       setReview(res.review);
     } catch (err) {
       notify((err as Error).message, 'error');
@@ -332,68 +360,96 @@ function ReviewTab({ ctx, claudeOn, notify }: { ctx: Ctx; claudeOn: boolean; not
   return (
     <div className="space-y-3">
       <Card>
-        <CardHeader><div><CardTitle>Contract review</CardTitle><CardDescription>Upload a PDF or Word file of any size, or paste the agreement. Counsel flags risks by severity and proposes fixes.</CardDescription></div></CardHeader>
+        <CardHeader><div><CardTitle>Document review</CardTitle><CardDescription>Upload a PDF or Word file of any size, or paste the text. Counsel audits it against your playbook, scores each risk and drafts redlines. Every finding needs attorney verification.</CardDescription></div></CardHeader>
         <CardBody className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <Label htmlFor="r-side">I am the</Label>
-              <Select id="r-side" value={side} onChange={(e) => setSide(e.target.value)}>
-                <option value="neutral">Not sure / balanced read</option>
-                <option value="buyer">Buyer / customer / payer</option>
-                <option value="seller">Seller / vendor / provider</option>
+              <Label htmlFor="r-type">Document type</Label>
+              <Select id="r-type" value={docType} onChange={(e) => setDocType(e.target.value)}>
+                <option value="contract">Contract</option>
+                <option value="agreement">Agreement</option>
+                <option value="policy">Policy</option>
+                <option value="case_file">Case file</option>
               </Select>
             </div>
             <div>
-              <Label>Contract file</Label>
-              <AttachBar att={att} disabled={!claudeOn} label="Upload contract" />
+              <Label htmlFor="r-role">I am the</Label>
+              <Select id="r-role" value={role} onChange={(e) => setRole(e.target.value)}>
+                <option value="">Not specified (neutral read)</option>
+                {CLIENT_ROLES.map((r) => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="r-juris">Jurisdiction</Label>
+              <input id="r-juris" className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" value={jurisdiction} maxLength={120} onChange={(e) => setJurisdiction(e.target.value)} placeholder={ctx.state ? `Default: ${ctx.state}` : 'e.g. Delaware, or Texas'} />
             </div>
           </div>
           <div>
-            <Label htmlFor="r-text">Or paste the contract text</Label>
+            <Label>Document file</Label>
+            <AttachBar att={att} disabled={!claudeOn} label="Upload document" />
+          </div>
+          <div>
+            <Label htmlFor="r-text">Or paste the document text</Label>
             <Textarea id="r-text" rows={8} value={text} onChange={(e) => setText(e.target.value)} />
           </div>
           <div>
-            <Label htmlFor="r-goals">What matters most to you in this deal? (optional)</Label>
+            <Label htmlFor="r-playbook">Playbook rules (optional, saved in this browser)</Label>
+            <Textarea id="r-playbook" rows={3} maxLength={20000} value={playbook} onChange={(e) => savePlaybook(e.target.value)} placeholder="e.g. Liability cap must be at least 12 months of fees. No auto-renewal longer than 12 months. We never grant AI training rights." />
+            <p className="mt-1 text-xs text-slate-500">Without a playbook, Counsel reviews against a standard commercial baseline and says so.</p>
+          </div>
+          <div>
+            <Label htmlFor="r-goals">What matters most to you here? (optional)</Label>
             <Textarea id="r-goals" rows={2} maxLength={1000} value={goals} onChange={(e) => setGoals(e.target.value)} placeholder="e.g. I need to exit within 12 months. I cannot accept unlimited liability." />
           </div>
-          <Button loading={busy} disabled={!claudeOn || (!text.trim() && !att.docs.length)} onClick={run}>Review this contract</Button>
+          <Button loading={busy} disabled={!claudeOn || (!text.trim() && !att.docs.length)} onClick={run}>Review this document</Button>
         </CardBody>
       </Card>
 
       {review ? (
-        review.unreadable ? (
-          <Card><CardBody className="text-sm text-slate-700">Counsel could not find a reviewable agreement in that text. Check the file or paste the full document.</CardBody></Card>
-        ) : (
-          <div className="space-y-3">
-            <Card>
-              <CardHeader><div><CardTitle>{review.documentType ?? 'Agreement'}</CardTitle>{review.parties.length ? <CardDescription>{review.parties.join(' · ')}</CardDescription> : null}</div></CardHeader>
-              <CardBody className="space-y-3">
-                <p className="text-sm text-slate-800">{review.summary}</p>
-                {review.keyTerms.length ? (
-                  <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
-                    {review.keyTerms.map((k) => <div key={k.term} className="flex gap-2"><dt className="font-medium text-slate-700">{k.term}:</dt><dd className="text-slate-800">{k.value}</dd></div>)}
-                  </dl>
-                ) : null}
+        <div className="space-y-3">
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>{review.metadata.document_type.replace('_', ' ')}</CardTitle>
+                <CardDescription>
+                  {[review.metadata.parties.join(' · '), review.metadata.governing_law ? `Governing law: ${review.metadata.governing_law}` : '', `Reviewing for: ${review.metadata.client_role}`].filter(Boolean).join(' | ')}
+                </CardDescription>
+              </div>
+              <Badge tone={review.status === 'COMPLETE' ? 'neutral' : review.status === 'ESCALATE_IMMEDIATELY' ? 'danger' : 'warning'}>{STATUS_NOTE[review.status]}</Badge>
+            </CardHeader>
+            <CardBody className="space-y-2">
+              <p className="text-sm text-slate-800">{review.executive_summary}</p>
+              {review.assumption_flags.length ? (
+                <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+                  <p className="font-medium">Assumptions made</p>
+                  <ul className="ml-4 list-disc">{review.assumption_flags.map((a, i) => <li key={i}>{a}</li>)}</ul>
+                </div>
+              ) : null}
+            </CardBody>
+          </Card>
+          {review.findings.map((f) => (
+            <Card key={f.id}>
+              <CardBody className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={SEVERITY_TONE[f.severity]}>{f.severity}</Badge>
+                  <Badge tone="neutral">{f.category.replace('_', ' ')}</Badge>
+                  <span className="text-sm font-semibold text-slate-900">{f.id} · {f.section_reference}</span>
+                  <span className="ml-auto text-xs font-medium text-slate-600">{f.recommended_action}</span>
+                </div>
+                {f.exact_quote ? <blockquote className="border-l-2 border-slate-300 pl-3 text-sm italic text-slate-700">{f.exact_quote}</blockquote> : null}
+                <p className="text-sm text-slate-800">{f.analysis}</p>
+                {f.proposed_redline ? <p className="rounded-md bg-slate-50 p-2 text-sm text-slate-800"><span className="font-medium">Proposed redline:</span> {f.proposed_redline}</p> : null}
+                <p className="text-xs text-slate-500">Attorney verification required.</p>
               </CardBody>
             </Card>
-            {review.findings.map((f, i) => (
-              <Card key={i}>
-                <CardBody className="space-y-1">
-                  <div className="flex items-center gap-2"><Badge tone={SEVERITY_TONE[f.severity]}>{f.severity.toUpperCase()}</Badge><span className="text-sm font-semibold text-slate-900">{f.clause}</span></div>
-                  <p className="text-sm text-slate-800">{f.issue}</p>
-                  {f.whyItMatters ? <p className="text-sm text-slate-600"><span className="font-medium">Why it matters:</span> {f.whyItMatters}</p> : null}
-                  {f.suggestedFix ? <p className="text-sm text-slate-800"><span className="font-medium">Ask for:</span> {f.suggestedFix}</p> : null}
-                </CardBody>
-              </Card>
-            ))}
-            {review.missingProtections.length ? (
-              <Card><CardHeader><CardTitle>Protections that are missing</CardTitle></CardHeader><CardBody><ul className="ml-5 list-disc space-y-1 text-sm text-slate-800">{review.missingProtections.map((m, i) => <li key={i}>{m}</li>)}</ul></CardBody></Card>
-            ) : null}
-            {review.questionsForCounsel.length ? (
-              <Card><CardHeader><CardTitle>Questions to take to your attorney</CardTitle></CardHeader><CardBody><ul className="ml-5 list-disc space-y-1 text-sm text-slate-800">{review.questionsForCounsel.map((m, i) => <li key={i}>{m}</li>)}</ul></CardBody></Card>
-            ) : null}
-          </div>
-        )
+          ))}
+          {review.missing_provisions.length ? (
+            <Card><CardHeader><CardTitle>Missing provisions</CardTitle></CardHeader><CardBody><ul className="ml-5 list-disc space-y-1 text-sm text-slate-800">{review.missing_provisions.map((m, i) => <li key={i}>{m}</li>)}</ul></CardBody></Card>
+          ) : null}
+          {review.human_review_triggers.length ? (
+            <Card><CardHeader><CardTitle>Needs a human decision</CardTitle></CardHeader><CardBody><ul className="ml-5 list-disc space-y-1 text-sm text-slate-800">{review.human_review_triggers.map((m, i) => <li key={i}>{m}</li>)}</ul></CardBody></Card>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

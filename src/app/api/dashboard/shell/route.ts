@@ -19,10 +19,10 @@ export async function GET() {
     const ctx = await getTenantContext();
     if (!ctx) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
     const [alerts, team, context, chat] = await Promise.all([
-      alertCounts(),
+      alertCounts().catch(() => ({ urgent: 0, waiting: 0 })),
       countOpen(ctx.user).catch(() => 0),
       describeContext(ctx).catch(() => null),
-      chatUser().then((u) => unreadTotal(u)),
+      chatUser().then((u) => unreadTotal(u)).catch(() => 0),
     ]);
     return NextResponse.json({ urgent: alerts.urgent, waiting: alerts.waiting, team, chat, context }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {

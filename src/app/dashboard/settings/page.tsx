@@ -3,6 +3,7 @@ import { Card, CardBody, CardHeader, CardTitle, CardDescription } from '@/compon
 import { Badge } from '@/components/ui/Badge';
 import { getQboTokens } from '@/lib/session';
 import { providers } from '@/lib/config';
+import { ApiKeysCard } from '@/components/settings/ApiKeysCard';
 import { DisconnectButton } from '@/components/settings/DisconnectButton';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +39,22 @@ export default async function SettingsPage({
           {ERROR_MESSAGES[params.qbo_error] ?? 'Something went wrong connecting to QuickBooks.'}
         </div>
       ) : null}
+
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>API keys</CardTitle>
+            <CardDescription>
+              Let another system, such as the ACE platform, read or change your invoices, customers, estimates and
+              books over the billing API. Each key works for this organization only and can be revoked at any time.
+              Send it as <code>Authorization: Bearer &lt;key&gt;</code> to <code>/api/v1/billing</code>.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardBody>
+          <ApiKeysCard />
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader>

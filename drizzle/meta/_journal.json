@@ -239,6 +239,13 @@
       "when": 1796415736302,
       "tag": "0033_team_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797607851512,
+      "tag": "0034_api_keys",
+      "breakpoints": true
     }
   ]
 }

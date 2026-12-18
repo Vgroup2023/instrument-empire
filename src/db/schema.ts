@@ -1660,3 +1660,28 @@ export const auditLogs = pgTable(
   },
   (t) => [index('ix_audit_logs_org_time').on(t.organizationId, t.createdAt), index('ix_audit_logs_target').on(t.organizationId, t.targetType, t.targetId)],
 );
+
+// ---------------------------------------------------------------------------
+// API keys: lets another system (the ACE platform) use the books through /api/v1/billing
+// ---------------------------------------------------------------------------
+
+// Only a hash of the key is stored; the key itself is shown once, when it is made. This table is read before anyone's
+// organization is known (the key says which one), so it is looked up as the system and carries no row-level policy.
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** The first characters of the key, so a person can tell which one is which. */
+    prefix: text('prefix').notNull(),
+    keyHash: text('key_hash').notNull(),
+    /** billing:read, billing:write */
+    scopes: text('scopes').array().notNull().default(sql`ARRAY['billing:read']::text[]`),
+    createdBy: uuid('created_by'),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('ux_api_keys_hash').on(t.keyHash), index('ix_api_keys_org').on(t.orgId)],
+);

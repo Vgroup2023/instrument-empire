@@ -26,6 +26,8 @@ export function isPublicPath(pathname: string): boolean {
     pathname.startsWith('/api/agents/run') ||
     // Carrier / TMS / WMS / email / text webhooks authenticate with INTEGRATION_KEY in the handler.
     pathname.startsWith('/api/integrations/') ||
+    // The billing API for other systems (ACE): each handler checks its own API key, so there is no sign-in to look for.
+    pathname.startsWith('/api/v1/') ||
     // Status check for the database; shows only a status word.
     pathname === '/api/health' ||
     // The staff time clock: staff ID and PIN on their own phone, no office password.

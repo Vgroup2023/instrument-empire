@@ -41,4 +41,4 @@ export const TENANT_TABLES: Record<string, Scoping> = {
 };
 
 /** Shared reference data and system tables that deliberately carry no organization. */
-export const GLOBAL_TABLES = ['hts_codes', 'reference_syncs', 'screening_entries', 'app_users', 'app_user_tokens', 'organizations', 'teams', 'organization_memberships', 'team_memberships', 'audit_logs'] as const;
+export const GLOBAL_TABLES = ['hts_codes', 'reference_syncs', 'screening_entries', 'app_users', 'app_user_tokens', 'organizations', 'teams', 'organization_memberships', 'team_memberships', 'audit_logs', 'api_keys'] as const;

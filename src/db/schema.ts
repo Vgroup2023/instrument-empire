@@ -80,8 +80,29 @@ export const customers = pgTable('customers', {
   phone: text('phone'),
   currencyCode: text('currency_code').notNull().default('USD'),
   active: boolean('active').notNull().default(true),
+  // Who to talk to, where to bill and ship, and the tax / customs numbers a brokerage needs on file.
+  contactName: text('contact_name'),
+  contactTitle: text('contact_title'),
+  contactPhone: text('contact_phone'),
+  billLine1: text('bill_line1'),
+  billLine2: text('bill_line2'),
+  billCity: text('bill_city'),
+  billRegion: text('bill_region'),
+  billPostal: text('bill_postal'),
+  billCountry: text('bill_country'),
+  shipLine1: text('ship_line1'),
+  shipLine2: text('ship_line2'),
+  shipCity: text('ship_city'),
+  shipRegion: text('ship_region'),
+  shipPostal: text('ship_postal'),
+  shipCountry: text('ship_country'),
+  taxId: text('tax_id'),
+  importerNumber: text('importer_number'),
+  notes: text('notes'),
+  /** The same customer's id in another system (the ACE platform), so a re-sent record updates instead of duplicating. */
+  externalRef: text('external_ref'),
   ...timestamps,
-});
+}, (t) => [uniqueIndex('ux_customers_external_ref').on(t.organizationId, t.externalRef).where(sql`${t.externalRef} is not null`)]);
 
 export const vendors = pgTable('vendors', {
     organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
@@ -144,8 +165,12 @@ export const invoices = pgTable('invoices', {
   paymentTerms: text('payment_terms'),
   notes: text('notes'),
   template: text('template').notNull().default('pro-forma'),
+  /** The invoice's number in another system (the ACE platform). Unique, so sending it again updates this invoice. */
+  externalRef: text('external_ref'),
+  /** The customs entry number the invoice bills for. */
+  entryNumber: text('entry_number'),
   ...timestamps,
-});
+}, (t) => [uniqueIndex('ux_invoices_external_ref').on(t.organizationId, t.externalRef).where(sql`${t.externalRef} is not null`)]);
 
 export const invoiceLines = pgTable('invoice_lines', {
     organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),

@@ -72,6 +72,8 @@ jobs:
 
       - name: Chat tests
         run: npm run qa:chat
+      - name: Customs invoice tests
+        run: npm run qa:customs
 
       - name: Build
         run: npm run build
@@ -144,6 +146,9 @@ jobs:
 
       - name: Chat tests (with database)
         run: npm run qa:chat
+
+      - name: Customs invoice tests (with database)
+        run: npm run qa:customs
 
       - name: Bookkeeping tests (with database)
         run: npm run qa:bookkeeping

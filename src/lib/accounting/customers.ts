@@ -21,6 +21,27 @@ export interface Customer {
   Balance?: number;
   Active: boolean;
   CurrencyRef?: { value: string };
+  ContactName?: string;
+  ContactTitle?: string;
+  ContactPhone?: string;
+  BillAddr?: Address;
+  ShipAddr?: Address;
+  /** Tax / EIN number. */
+  TaxId?: string;
+  /** Customs importer-of-record number. */
+  ImporterNumber?: string;
+  Notes?: string;
+  /** This customer's id in another system (the ACE platform). */
+  ExternalRef?: string;
+}
+
+export interface Address {
+  Line1?: string;
+  Line2?: string;
+  City?: string;
+  Region?: string;
+  Postal?: string;
+  Country?: string;
 }
 
 type CustomerRow = typeof customers.$inferSelect;
@@ -36,7 +57,81 @@ function toCustomer(row: CustomerRow): Customer {
     Balance: 0,
     Active: row.active,
     CurrencyRef: { value: row.currencyCode },
+    ContactName: row.contactName ?? undefined,
+    ContactTitle: row.contactTitle ?? undefined,
+    ContactPhone: row.contactPhone ?? undefined,
+    BillAddr: addressOf(row, 'bill'),
+    ShipAddr: addressOf(row, 'ship'),
+    TaxId: row.taxId ?? undefined,
+    ImporterNumber: row.importerNumber ?? undefined,
+    Notes: row.notes ?? undefined,
+    ExternalRef: row.externalRef ?? undefined,
   };
+}
+
+function addressOf(row: CustomerRow, p: 'bill' | 'ship'): Address | undefined {
+  const a: Address = {
+    Line1: row[`${p}Line1`] ?? undefined,
+    Line2: row[`${p}Line2`] ?? undefined,
+    City: row[`${p}City`] ?? undefined,
+    Region: row[`${p}Region`] ?? undefined,
+    Postal: row[`${p}Postal`] ?? undefined,
+    Country: row[`${p}Country`] ?? undefined,
+  };
+  return Object.values(a).some(Boolean) ? a : undefined;
+}
+
+/** An address as the lines printed on an invoice, or undefined when there is none. */
+export function addressText(a: Address | undefined): string | undefined {
+  if (!a) return undefined;
+  const cityLine = [a.City, [a.Region, a.Postal].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const out = [a.Line1, a.Line2, cityLine, a.Country].filter(Boolean).join('\n');
+  return out || undefined;
+}
+
+// The extra customer fields, validated the same way on create and update. An omitted key is left alone (undefined);
+// an empty value clears the field (null).
+type Extras = Partial<Pick<CustomerRow, 'contactName' | 'contactTitle' | 'contactPhone' | 'taxId' | 'importerNumber' | 'notes' | 'externalRef'
+  | 'billLine1' | 'billLine2' | 'billCity' | 'billRegion' | 'billPostal' | 'billCountry' | 'shipLine1' | 'shipLine2' | 'shipCity' | 'shipRegion' | 'shipPostal' | 'shipCountry'>>;
+
+export interface CustomerExtrasInput {
+  contactName?: string;
+  contactTitle?: string;
+  contactPhone?: string;
+  billAddr?: Address;
+  shipAddr?: Address;
+  taxId?: string;
+  importerNumber?: string;
+  notes?: string;
+  externalRef?: string;
+}
+
+export function parseExtras(input: CustomerExtrasInput): Extras {
+  const out: Extras = {};
+  const set = <K extends keyof Extras>(key: K, value: unknown, label: string, max: number, check?: (t: string) => void) => {
+    if (value === undefined) return;
+    const t = optText(value, label, max);
+    if (t && check) check(t);
+    (out as Record<string, unknown>)[key] = t ?? null;
+  };
+  set('contactName', input.contactName, 'Contact name', 120);
+  set('contactTitle', input.contactTitle, 'Contact title', 120);
+  if (input.contactPhone !== undefined) out.contactPhone = phone(input.contactPhone) ?? null;
+  set('taxId', input.taxId, 'Tax ID', 40);
+  set('importerNumber', input.importerNumber, 'Importer number', 40);
+  set('notes', input.notes, 'Notes', 2000);
+  set('externalRef', input.externalRef, 'External reference', 100);
+  for (const [p, a] of [['bill', input.billAddr], ['ship', input.shipAddr]] as const) {
+    if (a === undefined) continue;
+    if (a === null || typeof a !== 'object') throw new ValidationError('An address must be an object with its lines.');
+    set(`${p}Line1` as keyof Extras, a.Line1, 'Address line 1', 120);
+    set(`${p}Line2` as keyof Extras, a.Line2, 'Address line 2', 120);
+    set(`${p}City` as keyof Extras, a.City, 'City', 80);
+    set(`${p}Region` as keyof Extras, a.Region, 'State or province', 80);
+    set(`${p}Postal` as keyof Extras, a.Postal, 'Postal code', 20);
+    set(`${p}Country` as keyof Extras, a.Country, 'Country', 80);
+  }
+  return out;
 }
 
 /** Lists every customer — active and inactive — same as QuickBooks' own Customers list. */
@@ -97,7 +192,7 @@ function phone(value: unknown): string | undefined {
   return t;
 }
 
-export interface CreateCustomerInput {
+export interface CreateCustomerInput extends CustomerExtrasInput {
   displayName: string;
   companyName?: string;
   email?: string;
@@ -116,12 +211,13 @@ export async function createCustomer(input: CreateCustomerInput): Promise<Custom
       email: optEmail(input.email) ?? null,
       phone: phone(input.phone) ?? null,
       currencyCode: optCurrency(input.currencyCode) ?? 'USD',
+      ...parseExtras(input),
     })
     .returning();
   return toCustomer(row);
 }
 
-export interface UpdateCustomerInput {
+export interface UpdateCustomerInput extends CustomerExtrasInput {
   id: string;
   /** Accepted for call-site compatibility with the QuickBooks-backed version; unused here. */
   syncToken?: string;
@@ -142,6 +238,7 @@ export async function updateCustomer(input: UpdateCustomerInput): Promise<Custom
   if (input.email !== undefined) patch.email = optEmail(input.email) ?? null;
   if (input.phone !== undefined) patch.phone = phone(input.phone) ?? null;
   if (input.active !== undefined) patch.active = input.active;
+  Object.assign(patch, parseExtras(input));
 
   const [row] = await db.update(customers).set(patch).where(eq(customers.id, input.id)).returning();
   if (!row) throw new NotFoundError('Customer not found.');

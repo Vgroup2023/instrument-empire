@@ -61,6 +61,10 @@ export interface Invoice {
   Notes?: string;
   /** Which printed layout this invoice uses. */
   Template: InvoiceTemplate;
+  /** The invoice's number in another system (the ACE platform). */
+  ExternalRef?: string;
+  /** The customs entry number this invoice bills for. */
+  EntryNumber?: string;
 }
 
 export type InvoiceTemplate = 'pro-forma' | 'classic';
@@ -76,6 +80,8 @@ function parseDocumentFields(raw: Record<string, unknown>) {
     shipTo: field('shipTo', 'Ship-to address', 400),
     paymentTerms: field('paymentTerms', 'Payment terms', 120),
     notes: field('notes', 'Notes / terms', 2000),
+    externalRef: field('externalRef', 'External invoice number', 100),
+    entryNumber: field('entryNumber', 'Entry number', 60),
     template,
   };
 }
@@ -150,6 +156,8 @@ async function attachDetails(rows: InvoiceRow[], ex: Executor = getDb()): Promis
       PaymentTerms: row.paymentTerms ?? undefined,
       Notes: row.notes ?? undefined,
       Template: row.template === 'classic' ? 'classic' : 'pro-forma',
+      ExternalRef: row.externalRef ?? undefined,
+      EntryNumber: row.entryNumber ?? undefined,
     };
   });
 }
@@ -224,6 +232,8 @@ export interface CreateInvoiceInput {
   paymentTerms?: string;
   notes?: string;
   template?: InvoiceTemplate;
+  externalRef?: string;
+  entryNumber?: string;
 }
 
 /** Total of a set of lines, refused if it would not fit the amount columns. */
@@ -263,6 +273,8 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
         paymentTerms: doc.paymentTerms ?? null,
         notes: doc.notes ?? null,
         template: doc.template ?? 'pro-forma',
+        externalRef: doc.externalRef ?? null,
+        entryNumber: doc.entryNumber ?? null,
       })
       .returning();
     await tx.insert(invoiceLines).values(toLineInsertRows(lines).map((line) => ({ ...line, invoiceId: row.id })));
@@ -411,6 +423,8 @@ export interface UpdateInvoiceInput {
   paymentTerms?: string;
   notes?: string;
   template?: InvoiceTemplate;
+  externalRef?: string;
+  entryNumber?: string;
 }
 
 export async function updateInvoice(input: UpdateInvoiceInput): Promise<Invoice> {
@@ -452,6 +466,8 @@ export async function updateInvoice(input: UpdateInvoiceInput): Promise<Invoice>
     if (doc.paymentTerms !== undefined) patch.paymentTerms = doc.paymentTerms;
     if (doc.notes !== undefined) patch.notes = doc.notes;
     if (doc.template) patch.template = doc.template;
+    if (doc.externalRef !== undefined) patch.externalRef = doc.externalRef;
+    if (doc.entryNumber !== undefined) patch.entryNumber = doc.entryNumber;
 
     const [row] = await tx.update(invoices).set(patch).where(eq(invoices.id, id)).returning();
     if (!row) throw new NotFoundError('Invoice not found.');

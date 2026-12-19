@@ -74,6 +74,8 @@ jobs:
         run: npm run qa:chat
       - name: Customs invoice tests
         run: npm run qa:customs
+      - name: ACE connector tests
+        run: npm run qa:ace
 
       - name: Build
         run: npm run build

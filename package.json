@@ -36,7 +36,8 @@
     "qa:mail": "tsx scripts/qa/mail.test.ts",
     "qa:calls": "tsx scripts/qa/calls.test.ts",
     "qa:chat": "tsx scripts/qa/chat.test.ts",
-    "qa:customs": "tsx scripts/qa/customs.test.ts"
+    "qa:customs": "tsx scripts/qa/customs.test.ts",
+    "qa:ace": "node --test integrations/ace/globlexus-client.test.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

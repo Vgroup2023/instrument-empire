@@ -32,16 +32,16 @@ for (const f of ['invoices', 'estimates', 'bills', 'expenses', 'customers', 'ven
 async function withDb() {
   if (!process.env.DATABASE_URL) { console.log('compliance: ok (code checks only; set DATABASE_URL for the database checks)'); return; }
   const { getDb } = await import('../../src/db/client');
-  const { auditLog, customers, invoices } = await import('../../src/db/schema');
+  const { accounts, auditLog, customers, invoices } = await import('../../src/db/schema');
   const { and, eq, inArray, like } = await import('drizzle-orm');
   const { runAsActor } = await import('../../src/lib/tenancy/actor');
   const { createCustomer, updateCustomer } = await import('../../src/lib/accounting/customers');
   const { createInvoice, updateInvoice, deleteInvoice, recordInvoicePayment, deleteInvoicePayment } = await import('../../src/lib/accounting/invoices');
   const { listAuditLog } = await import('../../src/lib/accounting/auditLog');
-  const { listBankAccounts } = await import('../../src/lib/accounting/chartOfAccounts');
+  const { createAccount } = await import('../../src/lib/accounting/chartOfAccounts');
   const db = getDb();
   const trail = (id: string) => db.select().from(auditLog).where(eq(auditLog.entityId, id)).orderBy(auditLog.createdAt);
-  const clean = async () => { await db.delete(invoices).where(like(invoices.poNumber, 'QA-COMPLIANCE-%')); await db.delete(customers).where(like(customers.displayName, 'QA Compliance %')); };
+  const clean = async () => { await db.delete(invoices).where(like(invoices.poNumber, 'QA-COMPLIANCE-%')); await db.delete(customers).where(like(customers.displayName, 'QA Compliance %')); await db.delete(accounts).where(like(accounts.name, 'QA Compliance %')); };
   await clean();
 
   const actor = { id: null, label: 'API key: QA ACE platform' };
@@ -58,9 +58,9 @@ async function withDb() {
   assert.equal((rows[1]!.after as { PrimaryPhone: { FreeFormNumber: string } }).PrimaryPhone.FreeFormNumber, '555 0100', 'and after');
 
   const inv = await runAsActor(actor, () => createInvoice({ customerId: c.Id, poNumber: 'QA-COMPLIANCE-1', lines: [{ itemId: '', description: 'Service', quantity: 1, unitPrice: 100 }] }));
-  const bank = (await listBankAccounts())[0];
-  assert.ok(bank, 'a bank account to take payment into');
-  const pay = await runAsActor(actor, () => recordInvoicePayment({ invoiceId: inv.Id, amount: 40, depositAccountId: bank!.Id }));
+  // The test makes its own bank account, so it does not depend on what other tests left in the database.
+  const bank = await createAccount({ name: 'QA Compliance Bank', accountType: 'Bank', accountSubType: 'Checking' });
+  const pay = await runAsActor(actor, () => recordInvoicePayment({ invoiceId: inv.Id, amount: 40, depositAccountId: bank.Id }));
   assert.deepEqual((await trail(pay.Id)).map((r) => r.action), ['create'], 'a payment is audited as its own record');
   await runAsActor(actor, () => deleteInvoicePayment(inv.Id, pay.Id));
   const payTrail = await trail(pay.Id);
@@ -84,7 +84,7 @@ async function withDb() {
   const listed = (await listAuditLog('customer')).find((e) => e.EntityId === c.Id);
   assert.equal(listed?.Actor, 'API key: QA ACE platform');
 
-  await db.delete(auditLog).where(and(inArray(auditLog.entityId, [c.Id, inv.Id, pay.Id])));
+  await db.delete(auditLog).where(and(inArray(auditLog.entityId, [c.Id, inv.Id, pay.Id, bank.Id])));
   await clean();
   console.log('compliance (database): ok');
 }

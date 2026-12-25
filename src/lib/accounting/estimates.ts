@@ -1,4 +1,5 @@
 import { getDb } from '@/db/client';
+import { audited } from '@/lib/accounting/auditLog';
 import type { Page } from '@/lib/paging';
 import { estimates, estimateLines, customers, products } from '@/db/schema';
 import { eq, inArray, desc, sql } from 'drizzle-orm';
@@ -132,7 +133,7 @@ export interface CreateEstimateInput {
   lines: LineItemInput[];
 }
 
-export async function createEstimate(input: CreateEstimateInput): Promise<Estimate> {
+async function createEstimateImpl(input: CreateEstimateInput): Promise<Estimate> {
   const raw = asRecord(input, 'The estimate');
   const customerId = uuid(raw.customerId, 'Customer');
   const lines = parseSalesLines(raw.lines);
@@ -166,7 +167,7 @@ export interface UpdateEstimateInput {
   lines?: LineItemInput[];
 }
 
-export async function updateEstimate(input: UpdateEstimateInput): Promise<Estimate> {
+async function updateEstimateImpl(input: UpdateEstimateInput): Promise<Estimate> {
   const raw = asRecord(input, 'The estimate');
   const id = uuid(raw.id, 'Estimate');
   const lines = raw.lines !== undefined ? parseSalesLines(raw.lines) : undefined;
@@ -195,7 +196,7 @@ export async function updateEstimate(input: UpdateEstimateInput): Promise<Estima
   });
 }
 
-export async function deleteEstimate(id: string): Promise<void> {
+async function deleteEstimateImpl(id: string): Promise<void> {
   uuid(id, 'Estimate');
   const db = getDb();
   // estimate_lines cascade-deletes via its ON DELETE CASCADE foreign key.
@@ -203,7 +204,7 @@ export async function deleteEstimate(id: string): Promise<void> {
   if (deleted.length === 0) throw new NotFoundError('Estimate not found.');
 }
 
-export async function duplicateEstimate(id: string): Promise<Estimate> {
+async function duplicateEstimateImpl(id: string): Promise<Estimate> {
   uuid(id, 'Estimate');
   const db = getDb();
   return db.transaction(async (tx) => {
@@ -241,7 +242,7 @@ export async function duplicateEstimate(id: string): Promise<Estimate> {
   });
 }
 
-export async function sendEstimate(id: string, email?: string): Promise<Estimate> {
+async function sendEstimateImpl(id: string, email?: string): Promise<Estimate> {
   const estimate = await getEstimate(id);
   const to = optEmail(email, 'Email') ?? estimate.BillEmail?.Address;
   if (!to) throw new ValidationError('No email address on file for this customer — add one first.');
@@ -267,3 +268,10 @@ export async function sendEstimate(id: string, email?: string): Promise<Estimate
   await sendMail({ to, subject, text, html });
   return estimate;
 }
+
+// Every change to the books below is recorded in the audit trail (who, what, before and after).
+export const createEstimate = audited({ entityType: 'estimate', action: 'create' }, createEstimateImpl);
+export const updateEstimate = audited({ entityType: 'estimate', action: 'update', before: (a) => getEstimate(a[0].id) }, updateEstimateImpl);
+export const deleteEstimate = audited({ entityType: 'estimate', action: 'delete', before: (a) => getEstimate(a[0]), record: (_r, a) => [{ id: a[0] }] }, deleteEstimateImpl);
+export const duplicateEstimate = audited({ entityType: 'estimate', action: 'create' }, duplicateEstimateImpl);
+export const sendEstimate = audited({ entityType: 'estimate', action: 'update' }, sendEstimateImpl);

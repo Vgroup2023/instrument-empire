@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateKey, type KeyScope } from './service';
 import { runAsOrganization } from '@/lib/tenancy/scope';
+import { runAsActor } from '@/lib/tenancy/actor';
 import { apiErrorResponse } from '@/lib/apiError';
 
 // Wraps a /api/v1 route: the caller proves who it is with a key (Authorization: Bearer gx_live_...), not a sign-in.
@@ -29,7 +30,8 @@ export function keyed<A extends unknown[]>(scope: KeyScope, handler: (request: N
     if (!auth.scopes.includes(scope)) return NextResponse.json({ error: `This key does not have the ${scope} permission.` }, { status: 403 });
     if (limited(auth.keyId)) return NextResponse.json({ error: 'Too many requests. Try again in a minute.' }, { status: 429, headers: { 'Retry-After': '60' } });
     try {
-      return await runAsOrganization(auth.orgId, () => handler(request, ...rest));
+      // Every change the key makes is recorded in the audit trail under the key's name.
+      return await runAsOrganization(auth.orgId, () => runAsActor({ id: null, label: `API key: ${auth.name}` }, () => handler(request, ...rest)));
     } catch (err) {
       return apiErrorResponse(err);
     }

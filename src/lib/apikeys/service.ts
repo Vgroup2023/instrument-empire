@@ -54,7 +54,7 @@ export async function revokeKey(orgId: string, id: string): Promise<void> {
   if (!rows.length) throw new NotFoundError('That key was not found.');
 }
 
-export interface KeyAuth { keyId: string; orgId: string; scopes: string[] }
+export interface KeyAuth { keyId: string; orgId: string; name: string; scopes: string[] }
 
 /** The key behind a request's Authorization header, or null if it is missing, unknown or revoked. */
 export async function authenticateKey(header: string | null): Promise<KeyAuth | null> {
@@ -66,5 +66,5 @@ export async function authenticateKey(header: string | null): Promise<KeyAuth | 
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) {
     void runAsSystem(() => getDb().update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, row.id))).catch(() => {});
   }
-  return { keyId: row.id, orgId: row.orgId, scopes: row.scopes };
+  return { keyId: row.id, orgId: row.orgId, name: row.name, scopes: row.scopes };
 }

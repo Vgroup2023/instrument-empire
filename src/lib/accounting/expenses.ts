@@ -1,4 +1,5 @@
 import { getDb } from '@/db/client';
+import { audited } from '@/lib/accounting/auditLog';
 import type { Page } from '@/lib/paging';
 import { expenses, expenseLines, vendors, accounts } from '@/db/schema';
 import { eq, inArray, desc, sql } from 'drizzle-orm';
@@ -153,7 +154,7 @@ export interface CreateExpenseInput {
   lines: ExpenseLineInput[];
 }
 
-export async function createExpense(input: CreateExpenseInput): Promise<Expense> {
+async function createExpenseImpl(input: CreateExpenseInput): Promise<Expense> {
   const raw = asRecord(input, 'The expense');
   const paymentAccountId = uuid(raw.paymentAccountId, 'Payment account');
   const paymentType = oneOf(raw.paymentType, 'Payment type', PAYMENT_TYPES);
@@ -191,7 +192,7 @@ export interface UpdateExpenseInput {
   vendorName?: string;
 }
 
-export async function updateExpense(input: UpdateExpenseInput): Promise<Expense> {
+async function updateExpenseImpl(input: UpdateExpenseInput): Promise<Expense> {
   const raw = asRecord(input, 'The expense');
   const id = uuid(raw.id, 'Expense');
   const lines = raw.lines !== undefined ? parseExpenseLines(raw.lines) : undefined;
@@ -223,7 +224,7 @@ export async function updateExpense(input: UpdateExpenseInput): Promise<Expense>
   });
 }
 
-export async function deleteExpense(id: string): Promise<void> {
+async function deleteExpenseImpl(id: string): Promise<void> {
   uuid(id, 'Expense');
   const db = getDb();
   // expense_lines cascade-deletes via its ON DELETE CASCADE foreign key.
@@ -262,3 +263,8 @@ export async function suggestExpenseAccountsForVendor(vendorId: string): Promise
   `);
   return rows.map((row) => ({ accountId: row.account_id, accountName: row.account_name, count: Number(row.uses) }));
 }
+
+// Every change to the books below is recorded in the audit trail (who, what, before and after).
+export const createExpense = audited({ entityType: 'expense', action: 'create' }, createExpenseImpl);
+export const updateExpense = audited({ entityType: 'expense', action: 'update', before: (a) => getExpense(a[0].id) }, updateExpenseImpl);
+export const deleteExpense = audited({ entityType: 'expense', action: 'delete', before: (a) => getExpense(a[0]), record: (_r, a) => [{ id: a[0] }] }, deleteExpenseImpl);

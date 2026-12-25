@@ -1,4 +1,5 @@
 import { getDb } from '@/db/client';
+import { audited } from '@/lib/accounting/auditLog';
 import { products, accounts } from '@/db/schema';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { OPTION_LIMIT, containsMatch } from '@/lib/optionSearch';
@@ -99,7 +100,7 @@ export interface CreateProductInput {
   incomeAccountId: string;
 }
 
-export async function createProduct(input: CreateProductInput): Promise<Product> {
+async function createProductImpl(input: CreateProductInput): Promise<Product> {
   const db = getDb();
   const name = text(input.name, 'Product or service name', { max: 120 });
   const type = oneOf(input.type, 'Type', ['Service', 'Inventory', 'NonInventory'] as const);
@@ -133,7 +134,7 @@ export interface UpdateProductInput {
   active?: boolean;
 }
 
-export async function updateProduct(input: UpdateProductInput): Promise<Product> {
+async function updateProductImpl(input: UpdateProductInput): Promise<Product> {
   const db = getDb();
   const patch: Partial<ProductRow> = { updatedAt: new Date() };
   uuid(input.id, 'Product or service');
@@ -184,3 +185,7 @@ export async function listProductOptions(opts: { q?: string; limit?: number; id?
     Active: r.active,
   }));
 }
+
+// Every change to the books below is recorded in the audit trail (who, what, before and after).
+export const createProduct = audited({ entityType: 'product', action: 'create' }, createProductImpl);
+export const updateProduct = audited({ entityType: 'product', action: 'update', before: (a) => getProduct(a[0].id) }, updateProductImpl);

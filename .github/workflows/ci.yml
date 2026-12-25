@@ -76,6 +76,8 @@ jobs:
         run: npm run qa:customs
       - name: ACE connector tests
         run: npm run qa:ace
+      - name: Compliance checks
+        run: npm run qa:compliance
 
       - name: Build
         run: npm run build
@@ -151,6 +153,9 @@ jobs:
 
       - name: Customs invoice tests (with database)
         run: npm run qa:customs
+
+      - name: Compliance checks (with database)
+        run: npm run qa:compliance
 
       - name: Bookkeeping tests (with database)
         run: npm run qa:bookkeeping

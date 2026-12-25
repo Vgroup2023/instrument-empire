@@ -1,4 +1,5 @@
 import { getDb } from '@/db/client';
+import { audited } from '@/lib/accounting/auditLog';
 import type { Page } from '@/lib/paging';
 import { bills, billLines, billPayments, vendors, accounts } from '@/db/schema';
 import { and, eq, inArray, desc, sql } from 'drizzle-orm';
@@ -231,7 +232,7 @@ export interface CreateBillInput {
   lines: ExpenseLineInput[];
 }
 
-export async function createBill(input: CreateBillInput): Promise<Bill> {
+async function createBillImpl(input: CreateBillInput): Promise<Bill> {
   const raw = asRecord(input, 'The bill');
   const vendorId = uuid(raw.vendorId, 'Vendor');
   const lines = parseExpenseLines(raw.lines);
@@ -262,7 +263,7 @@ export interface UpdateBillInput {
   lines?: ExpenseLineInput[];
 }
 
-export async function updateBill(input: UpdateBillInput): Promise<Bill> {
+async function updateBillImpl(input: UpdateBillInput): Promise<Bill> {
   const raw = asRecord(input, 'The bill');
   const id = uuid(raw.id, 'Bill');
   const lines = raw.lines !== undefined ? parseExpenseLines(raw.lines) : undefined;
@@ -309,7 +310,7 @@ export async function updateBill(input: UpdateBillInput): Promise<Bill> {
   });
 }
 
-export async function deleteBill(id: string): Promise<void> {
+async function deleteBillImpl(id: string): Promise<void> {
   uuid(id, 'Bill');
   const db = getDb();
   await db.transaction(async (tx) => {
@@ -323,7 +324,7 @@ export async function deleteBill(id: string): Promise<void> {
   });
 }
 
-export async function duplicateBill(id: string): Promise<Bill> {
+async function duplicateBillImpl(id: string): Promise<Bill> {
   uuid(id, 'Bill');
   const db = getDb();
   return db.transaction(async (tx) => {
@@ -366,7 +367,7 @@ export interface ApproveBillInput {
   scheduledPaymentDate?: string;
 }
 
-export async function approveBill(input: ApproveBillInput): Promise<Bill> {
+async function approveBillImpl(input: ApproveBillInput): Promise<Bill> {
   const raw = asRecord(input, 'The approval');
   const id = uuid(raw.id, 'Bill');
   const scheduled = optIsoDate(raw.scheduledPaymentDate, 'Planned payment date');
@@ -384,7 +385,7 @@ export async function approveBill(input: ApproveBillInput): Promise<Bill> {
   });
 }
 
-export async function unapproveBill(id: string): Promise<Bill> {
+async function unapproveBillImpl(id: string): Promise<Bill> {
   uuid(id, 'Bill');
   const db = getDb();
   return db.transaction(async (tx) => {
@@ -415,7 +416,7 @@ export interface PayBillInput {
   bankAccountId: string;
 }
 
-export async function payBill(input: PayBillInput): Promise<Bill> {
+async function payBillImpl(input: PayBillInput): Promise<Bill> {
   const raw = asRecord(input, 'The payment');
   const billId = uuid(raw.billId, 'Bill');
   const amount = money(raw.amount, 'Payment amount');
@@ -447,3 +448,12 @@ export async function payBill(input: PayBillInput): Promise<Bill> {
     return getBill(billId, tx);
   });
 }
+
+// Every change to the books below is recorded in the audit trail (who, what, before and after).
+export const createBill = audited({ entityType: 'bill', action: 'create' }, createBillImpl);
+export const updateBill = audited({ entityType: 'bill', action: 'update', before: (a) => getBill(a[0].id) }, updateBillImpl);
+export const deleteBill = audited({ entityType: 'bill', action: 'delete', before: (a) => getBill(a[0]), record: (_r, a) => [{ id: a[0] }] }, deleteBillImpl);
+export const duplicateBill = audited({ entityType: 'bill', action: 'create' }, duplicateBillImpl);
+export const approveBill = audited({ entityType: 'bill', action: 'update', before: (a) => getBill(a[0].id) }, approveBillImpl);
+export const unapproveBill = audited({ entityType: 'bill', action: 'update', before: (a) => getBill(a[0]) }, unapproveBillImpl);
+export const payBill = audited({ entityType: 'bill_payment', action: 'create', before: (a) => getBill(a[0].billId), record: (r, a) => [{ id: r.Id, after: { bill: r, paid: a[0].amount, paymentDate: a[0].paymentDate, bankAccountId: a[0].bankAccountId } }] }, payBillImpl);

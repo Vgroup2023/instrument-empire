@@ -1,4 +1,5 @@
 import { getDb } from '@/db/client';
+import { audited } from '@/lib/accounting/auditLog';
 import { vendors } from '@/db/schema';
 import { and, eq, sql } from 'drizzle-orm';
 import { OPTION_LIMIT, containsMatch } from '@/lib/optionSearch';
@@ -101,7 +102,7 @@ export interface CreateVendorInput {
   currencyCode?: string;
 }
 
-export async function createVendor(input: CreateVendorInput): Promise<Vendor> {
+async function createVendorImpl(input: CreateVendorInput): Promise<Vendor> {
   const db = getDb();
   const [row] = await db
     .insert(vendors)
@@ -128,7 +129,7 @@ export interface UpdateVendorInput {
   active?: boolean;
 }
 
-export async function updateVendor(input: UpdateVendorInput): Promise<Vendor> {
+async function updateVendorImpl(input: UpdateVendorInput): Promise<Vendor> {
   const db = getDb();
   const patch: Partial<VendorRow> = { updatedAt: new Date() };
   uuid(input.id, 'Vendor');
@@ -142,3 +143,7 @@ export async function updateVendor(input: UpdateVendorInput): Promise<Vendor> {
   if (!row) throw new NotFoundError('Vendor not found.');
   return toVendor(row);
 }
+
+// Every change to the books below is recorded in the audit trail (who, what, before and after).
+export const createVendor = audited({ entityType: 'vendor', action: 'create' }, createVendorImpl);
+export const updateVendor = audited({ entityType: 'vendor', action: 'update', before: (a) => getVendor(a[0].id) }, updateVendorImpl);

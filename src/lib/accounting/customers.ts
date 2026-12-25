@@ -1,4 +1,5 @@
 import { getDb } from '@/db/client';
+import { audited } from '@/lib/accounting/auditLog';
 import { customers } from '@/db/schema';
 import { and, eq, sql } from 'drizzle-orm';
 import { OPTION_LIMIT, containsMatch } from '@/lib/optionSearch';
@@ -201,7 +202,7 @@ export interface CreateCustomerInput extends CustomerExtrasInput {
   currencyCode?: string;
 }
 
-export async function createCustomer(input: CreateCustomerInput): Promise<Customer> {
+async function createCustomerImpl(input: CreateCustomerInput): Promise<Customer> {
   const db = getDb();
   const [row] = await db
     .insert(customers)
@@ -229,7 +230,7 @@ export interface UpdateCustomerInput extends CustomerExtrasInput {
   active?: boolean;
 }
 
-export async function updateCustomer(input: UpdateCustomerInput): Promise<Customer> {
+async function updateCustomerImpl(input: UpdateCustomerInput): Promise<Customer> {
   const db = getDb();
   const patch: Partial<CustomerRow> = { updatedAt: new Date() };
   uuid(input.id, 'Customer');
@@ -244,3 +245,7 @@ export async function updateCustomer(input: UpdateCustomerInput): Promise<Custom
   if (!row) throw new NotFoundError('Customer not found.');
   return toCustomer(row);
 }
+
+// Every change to the books below is recorded in the audit trail (who, what, before and after).
+export const createCustomer = audited({ entityType: 'customer', action: 'create' }, createCustomerImpl);
+export const updateCustomer = audited({ entityType: 'customer', action: 'update', before: (a) => getCustomer(a[0].id) }, updateCustomerImpl);

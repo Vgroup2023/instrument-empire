@@ -39,7 +39,7 @@ export function storageConfigured(): boolean {
 
 export class StorageError extends Error {}
 
-async function call(path: string, init: RequestInit & { json?: unknown } = {}): Promise<Response> {
+async function call(path: string, init: RequestInit & { json?: unknown; timeoutMs?: number } = {}): Promise<Response> {
   const base = supabaseUrl();
   const key = serviceKey();
   if (!base || !key) throw new StorageError('File storage is not set up.');
@@ -49,7 +49,7 @@ async function call(path: string, init: RequestInit & { json?: unknown } = {}): 
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(init.json);
   }
-  const res = await fetch(`${base}/storage/v1${path}`, { ...init, headers, body, signal: AbortSignal.timeout(8000) });
+  const res = await fetch(`${base}/storage/v1${path}`, { ...init, headers, body, signal: AbortSignal.timeout(init.timeoutMs ?? 8000) });
   return res;
 }
 
@@ -122,4 +122,39 @@ export async function createDownloadUrl(key: string, downloadName: string | null
 export async function removeObject(key: string): Promise<void> {
   const res = await call(`/object/${BUCKET}`, { method: 'DELETE', json: { prefixes: [key] } });
   if (!res.ok && res.status !== 404) return fail(res, 'delete');
+}
+
+// ---------------------------------------------------------------------------
+// Archives: full copies of the organization's records, kept in their own private bucket.
+// ---------------------------------------------------------------------------
+
+export const ARCHIVE_BUCKET = process.env.ARCHIVE_BUCKET || 'erp-archives';
+let archiveBucketReady = false;
+
+async function ensureArchiveBucket(): Promise<void> {
+  if (archiveBucketReady) return;
+  const res = await call('/bucket', { method: 'POST', json: { id: ARCHIVE_BUCKET, name: ARCHIVE_BUCKET, public: false } });
+  if (res.ok || res.status === 409) { archiveBucketReady = true; return; }
+  let text = '';
+  try { text = JSON.stringify(await res.clone().json()); } catch { /* no body */ }
+  if (res.status === 400 && /exist/i.test(text)) { archiveBucketReady = true; return; }
+  return fail(res, 'archive bucket setup');
+}
+
+/** Saves an archive. It never replaces an existing object (x-upsert is off), so a stored archive cannot be overwritten. */
+export async function putArchive(key: string, bytes: Uint8Array): Promise<void> {
+  await ensureArchiveBucket();
+  const res = await call(`/object/${ARCHIVE_BUCKET}/${key}`, { method: 'POST', body: bytes as unknown as BodyInit, headers: { 'Content-Type': 'application/gzip', 'x-upsert': 'false' }, timeoutMs: 120_000 });
+  if (!res.ok) return fail(res, 'archive upload');
+}
+
+/** A short-lived address that downloads a stored archive. */
+export async function archiveDownloadUrl(key: string, downloadName: string, expiresInSeconds = 300): Promise<string> {
+  const res = await call(`/object/sign/${ARCHIVE_BUCKET}/${key}`, { method: 'POST', json: { expiresIn: expiresInSeconds } });
+  if (!res.ok) return fail(res, 'archive download');
+  const data = (await res.json()) as { signedURL?: string; signedUrl?: string };
+  const path = data.signedURL ?? data.signedUrl;
+  if (!path) throw new StorageError('File storage did not return a download address.');
+  const full = `${supabaseUrl()}/storage/v1${path.startsWith('/') ? '' : '/'}${path}`;
+  return `${full}${full.includes('?') ? '&' : '?'}download=${encodeURIComponent(downloadName)}`;
 }

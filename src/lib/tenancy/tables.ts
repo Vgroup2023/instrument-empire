@@ -22,6 +22,8 @@ export const TENANT_TABLES: Record<string, Scoping> = {
   bank_transactions: org, bookkeeping_rules: org, tax_returns: org, audit_log: org,
   // Everyone in the organization can use the files library today, so its rows are shared too.
   documents: org, files: org,
+  // Records retention: the period the organization keeps its records, and the archives taken of them.
+  retention_settings: org, record_archives: org,
   // Shared task list between departments.
   team_tasks: org,
   // Team chat: the whole organization shares its channels; who reads which is decided in the application.

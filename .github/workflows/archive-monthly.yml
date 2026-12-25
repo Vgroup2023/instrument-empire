@@ -1,0 +1,23 @@
+name: Archive the records
+
+# Saves a full, checksummed copy of the organization's records to the project's private cloud storage once a month,
+# so a copy always exists beyond the database's own backups. Uses the same two repository secrets as the agent runner:
+#   APP_BASE_URL  e.g. https://your-app.netlify.app
+#   CRON_SECRET   the same value as the CRON_SECRET env var on the server
+# The server also needs SUPABASE_SERVICE_ROLE_KEY (the same key the Files library uses).
+on:
+  schedule:
+    - cron: '23 3 1 * *'
+  workflow_dispatch:
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the archive runner
+        env:
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$APP_BASE_URL" && test -n "$CRON_SECRET" || { echo "Set APP_BASE_URL and CRON_SECRET secrets."; exit 1; }
+          curl --fail-with-body -sS -X POST -H "Authorization: Bearer $CRON_SECRET" "$APP_BASE_URL/api/archive/run"

@@ -43,7 +43,10 @@ export const documentEntityTypeEnum = pgEnum('document_entity_type', [
   'product',
   'payment_link',
 ]);
-export const auditLogEntityTypeEnum = pgEnum('audit_log_entity_type', ['journal_entry', 'account']);
+export const auditLogEntityTypeEnum = pgEnum('audit_log_entity_type', [
+  'journal_entry', 'account',
+  'invoice', 'invoice_payment', 'estimate', 'bill', 'bill_payment', 'expense', 'customer', 'vendor', 'product', 'transfer',
+]);
 export const auditLogActionEnum = pgEnum('audit_log_action', ['create', 'update', 'delete']);
 
 const timestamps = {
@@ -490,6 +493,10 @@ export const auditLog = pgTable('audit_log', {
   action: auditLogActionEnum('action').notNull(),
   before: jsonb('before'),
   after: jsonb('after'),
+  /** Who made the change: the signed-in person's id, or null for an API key or a system job. */
+  actorId: uuid('actor_id'),
+  /** A readable name for who or what made the change, e.g. "Mario Viegas" or "API key: ACE platform". */
+  actorLabel: text('actor_label'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

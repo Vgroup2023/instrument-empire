@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { getDb } from '@/db/client';
+import { audited } from '@/lib/accounting/auditLog';
 import type { Page } from '@/lib/paging';
 import { invoices, invoiceLines, invoicePayments, customers, products, accounts } from '@/db/schema';
 import { and, asc, eq, inArray, desc, sql } from 'drizzle-orm';
@@ -243,7 +244,7 @@ function checkedTotal(lines: LineItemInput[]): number {
   return total;
 }
 
-export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice> {
+async function createInvoiceImpl(input: CreateInvoiceInput): Promise<Invoice> {
   const raw = asRecord(input, 'The invoice');
   const customerId = uuid(raw.customerId, 'Customer');
   const lines = parseSalesLines(raw.lines);
@@ -329,7 +330,7 @@ async function lockInvoice(tx: Tx, id: string): Promise<{ txnDate: string }> {
   return { txnDate: String(rows[0].txn_date) };
 }
 
-export async function createMilestoneInvoicePlan(input: CreateMilestonePlanInput): Promise<Invoice[]> {
+async function createMilestoneInvoicePlanImpl(input: CreateMilestonePlanInput): Promise<Invoice[]> {
   const raw = asRecord(input, 'The plan');
   const customerId = uuid(raw.customerId, 'Customer');
   const lines = parseSalesLines(raw.lines);
@@ -427,7 +428,7 @@ export interface UpdateInvoiceInput {
   entryNumber?: string;
 }
 
-export async function updateInvoice(input: UpdateInvoiceInput): Promise<Invoice> {
+async function updateInvoiceImpl(input: UpdateInvoiceInput): Promise<Invoice> {
   const raw = asRecord(input, 'The invoice');
   const id = uuid(raw.id, 'Invoice');
   const lines = raw.lines !== undefined ? parseSalesLines(raw.lines) : undefined;
@@ -481,7 +482,7 @@ export async function updateInvoice(input: UpdateInvoiceInput): Promise<Invoice>
   });
 }
 
-export async function deleteInvoice(id: string): Promise<void> {
+async function deleteInvoiceImpl(id: string): Promise<void> {
   uuid(id, 'Invoice');
   const db = getDb();
   await db.transaction(async (tx) => {
@@ -498,7 +499,7 @@ export async function deleteInvoice(id: string): Promise<void> {
   });
 }
 
-export async function duplicateInvoice(id: string): Promise<Invoice> {
+async function duplicateInvoiceImpl(id: string): Promise<Invoice> {
   uuid(id, 'Invoice');
   const db = getDb();
   return db.transaction(async (tx) => {
@@ -569,7 +570,7 @@ function invoiceEmailBody(invoice: Invoice, kind: 'invoice' | 'reminder'): { sub
 }
 
 /** Emails the invoice to the given address (or the customer's address on file if omitted). */
-export async function sendInvoice(id: string, email?: string): Promise<Invoice> {
+async function sendInvoiceImpl(id: string, email?: string): Promise<Invoice> {
   const invoice = await getInvoice(id);
   const to = optEmail(email, 'Email') ?? invoice.BillEmail?.Address;
   if (!to) throw new ValidationError('No email address on file for this customer — add one first.');
@@ -579,7 +580,7 @@ export async function sendInvoice(id: string, email?: string): Promise<Invoice> 
 }
 
 /** There's no separate "reminder" concept here either — it's the same email, framed as a nudge. */
-export async function sendInvoiceReminder(id: string, email?: string): Promise<Invoice> {
+async function sendInvoiceReminderImpl(id: string, email?: string): Promise<Invoice> {
   const invoice = await getInvoice(id);
   const to = optEmail(email, 'Email') ?? invoice.BillEmail?.Address;
   if (!to) throw new ValidationError('No email address on file for this customer — add one first.');
@@ -642,7 +643,7 @@ export function assertNotFuture(date: string, field: string): void {
   if (date > limit) throw new ValidationError(`${field} can't be in the future.`);
 }
 
-export async function recordInvoicePayment(input: RecordInvoicePaymentInput): Promise<InvoicePayment> {
+async function recordInvoicePaymentImpl(input: RecordInvoicePaymentInput): Promise<InvoicePayment> {
   const raw = asRecord(input, 'The payment');
   const invoiceId = uuid(raw.invoiceId, 'Invoice');
   const amount = money(raw.amount, 'Payment amount');
@@ -684,7 +685,7 @@ export async function recordInvoicePayment(input: RecordInvoicePaymentInput): Pr
   });
 }
 
-export async function deleteInvoicePayment(invoiceId: string, paymentId: string): Promise<void> {
+async function deleteInvoicePaymentImpl(invoiceId: string, paymentId: string): Promise<void> {
   uuid(invoiceId, 'Invoice');
   uuid(paymentId, 'Payment');
   const db = getDb();
@@ -699,3 +700,14 @@ export async function deleteInvoicePayment(invoiceId: string, paymentId: string)
 export type { GlAccount as DepositAccount } from '@/lib/accounting/chartOfAccounts';
 /** Lists Bank accounts (from this app's own Chart of Accounts) so "record a payment" can ask which account the money landed in. */
 export { listBankAccounts as listDepositAccounts } from '@/lib/accounting/chartOfAccounts';
+
+// Every change to the books below is recorded in the audit trail (who, what, before and after).
+export const createInvoice = audited({ entityType: 'invoice', action: 'create' }, createInvoiceImpl);
+export const createMilestoneInvoicePlan = audited({ entityType: 'invoice', action: 'create', record: (r) => r.map((i) => ({ id: i.Id, after: i })) }, createMilestoneInvoicePlanImpl);
+export const updateInvoice = audited({ entityType: 'invoice', action: 'update', before: (a) => getInvoice(a[0].id) }, updateInvoiceImpl);
+export const deleteInvoice = audited({ entityType: 'invoice', action: 'delete', before: (a) => getInvoice(a[0]), record: (_r, a) => [{ id: a[0] }] }, deleteInvoiceImpl);
+export const duplicateInvoice = audited({ entityType: 'invoice', action: 'create' }, duplicateInvoiceImpl);
+export const sendInvoice = audited({ entityType: 'invoice', action: 'update' }, sendInvoiceImpl);
+export const sendInvoiceReminder = audited({ entityType: 'invoice', action: 'update' }, sendInvoiceReminderImpl);
+export const recordInvoicePayment = audited({ entityType: 'invoice_payment', action: 'create', record: (r, a) => [{ id: r.Id, after: { ...r, invoiceId: a[0].invoiceId } }] }, recordInvoicePaymentImpl);
+export const deleteInvoicePayment = audited({ entityType: 'invoice_payment', action: 'delete', before: async (a) => (await getDb().select().from(invoicePayments).where(eq(invoicePayments.id, a[1])))[0], record: (_r, a) => [{ id: a[1] }] }, deleteInvoicePaymentImpl);

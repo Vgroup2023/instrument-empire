@@ -1,4 +1,5 @@
 import { getDb } from '@/db/client';
+import { audited } from '@/lib/accounting/auditLog';
 import { transfers, accounts } from '@/db/schema';
 import { eq, inArray, desc, sql } from 'drizzle-orm';
 import type { Page } from '@/lib/paging';
@@ -78,7 +79,7 @@ export interface CreateTransferInput {
   memo?: string;
 }
 
-export async function createTransfer(input: CreateTransferInput): Promise<Transfer> {
+async function createTransferImpl(input: CreateTransferInput): Promise<Transfer> {
   const raw = asRecord(input, 'The transfer');
   const fromAccountId = uuid(raw.fromAccountId, 'From account');
   const toAccountId = uuid(raw.toAccountId, 'To account');
@@ -114,7 +115,7 @@ export interface UpdateTransferInput {
   memo?: string;
 }
 
-export async function updateTransfer(input: UpdateTransferInput): Promise<Transfer> {
+async function updateTransferImpl(input: UpdateTransferInput): Promise<Transfer> {
   const raw = asRecord(input, 'The transfer');
   const id = uuid(raw.id, 'Transfer');
   const db = getDb();
@@ -140,9 +141,14 @@ export async function updateTransfer(input: UpdateTransferInput): Promise<Transf
   });
 }
 
-export async function deleteTransfer(id: string): Promise<void> {
+async function deleteTransferImpl(id: string): Promise<void> {
   uuid(id, 'Transfer');
   const db = getDb();
   const deleted = await db.delete(transfers).where(eq(transfers.id, id)).returning({ id: transfers.id });
   if (deleted.length === 0) throw new NotFoundError('Transfer not found.');
 }
+
+// Every change to the books below is recorded in the audit trail (who, what, before and after).
+export const createTransfer = audited({ entityType: 'transfer', action: 'create' }, createTransferImpl);
+export const updateTransfer = audited({ entityType: 'transfer', action: 'update', before: async (a) => (await getDb().select().from(transfers).where(eq(transfers.id, a[0].id)))[0] }, updateTransferImpl);
+export const deleteTransfer = audited({ entityType: 'transfer', action: 'delete', before: async (a) => (await getDb().select().from(transfers).where(eq(transfers.id, a[0])))[0], record: (_r, a) => [{ id: a[0] }] }, deleteTransferImpl);

@@ -13,7 +13,7 @@ export default async function AuditLogPage() {
     <div>
       <PageHeader
         title="Audit log"
-        description="A change-history trail for journal entries and the chart of accounts — what changed, before vs. after, and when. This app has a single shared login rather than individual user accounts, so entries record what changed and when, not who made the change."
+        description="A change-history trail for the books: invoices, estimates, bills, expenses, payments, customers, vendors, products, transfers, journal entries and the chart of accounts. Each entry shows who made the change (a person, or an API key such as the ACE platform), what it was, and when. Open an entry to see the record as it was saved; for an edit, the record before is the previous entry for it."
       />
       <AuditLogBody />
     </div>
@@ -41,7 +41,7 @@ async function AuditLogBody() {
           <div className="p-6">
             <EmptyState
               title="Nothing logged yet"
-              description="Changes to journal entries and the chart of accounts will show up here."
+              description="Changes to invoices, bills, expenses, customers and the rest of the books will show up here."
             />
           </div>
         ) : (
@@ -50,6 +50,7 @@ async function AuditLogBody() {
               <Tr>
                 <Th>When</Th>
                 <Th>Entity</Th>
+                <Th>Who</Th>
                 <Th>Action</Th>
                 <Th className="text-right">Details</Th>
               </Tr>

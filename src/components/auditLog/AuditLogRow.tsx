@@ -16,6 +16,16 @@ const ACTION_TONE: Record<string, 'success' | 'warning' | 'danger'> = {
 const ENTITY_LABEL: Record<string, string> = {
   journal_entry: 'Journal entry',
   account: 'Account',
+  invoice: 'Invoice',
+  invoice_payment: 'Invoice payment',
+  estimate: 'Estimate',
+  bill: 'Bill',
+  bill_payment: 'Bill payment',
+  expense: 'Expense',
+  customer: 'Customer',
+  vendor: 'Vendor',
+  product: 'Product or service',
+  transfer: 'Transfer',
 };
 
 export function AuditLogRow({ entry }: { entry: AuditLogEntry }) {
@@ -32,6 +42,7 @@ export function AuditLogRow({ entry }: { entry: AuditLogEntry }) {
           {ENTITY_LABEL[entry.EntityType] ?? entry.EntityType}
           <p className="text-xs text-slate-400">{entry.EntityId}</p>
         </Td>
+        <Td className="whitespace-normal">{entry.Actor ?? <span className="text-slate-400">System</span>}</Td>
         <Td>
           <Badge tone={ACTION_TONE[entry.Action] ?? 'neutral'}>{entry.Action}</Badge>
         </Td>
@@ -43,7 +54,7 @@ export function AuditLogRow({ entry }: { entry: AuditLogEntry }) {
       </Tr>
       {expanded ? (
         <Tr>
-          <Td colSpan={4} className="whitespace-normal bg-slate-50/60">
+          <Td colSpan={5} className="whitespace-normal bg-slate-50/60">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Before</p>

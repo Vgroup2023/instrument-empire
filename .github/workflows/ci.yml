@@ -78,6 +78,8 @@ jobs:
         run: npm run qa:ace
       - name: Compliance checks
         run: npm run qa:compliance
+      - name: Admin and access tests
+        run: npm run qa:admin
 
       - name: Build
         run: npm run build
@@ -156,6 +158,9 @@ jobs:
 
       - name: Compliance checks (with database)
         run: npm run qa:compliance
+
+      - name: Admin and access tests (with database)
+        run: npm run qa:admin
 
       - name: Bookkeeping tests (with database)
         run: npm run qa:bookkeeping

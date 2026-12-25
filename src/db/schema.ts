@@ -1,4 +1,5 @@
 import {
+  check,
   pgTable,
   pgEnum,
   uuid,
@@ -1716,4 +1717,47 @@ export const apiKeys = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('ux_api_keys_hash').on(t.keyHash), index('ix_api_keys_org').on(t.orgId)],
+);
+
+// ---------------------------------------------------------------------------
+// Records retention: how long the organization keeps its records, and the archives taken of them
+// ---------------------------------------------------------------------------
+
+/** One row per organization. Nothing in the app deletes records on a timer; this is the period the organization commits to keep them. */
+export const retentionSettings = pgTable(
+  'retention_settings',
+  {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** 7 to 10 years. */
+    years: integer('years').notNull().default(7),
+    updatedBy: text('updated_by'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('ux_retention_settings_org').on(t.organizationId), check('retention_years_range', sql`${t.years} between 7 and 10`)],
+);
+
+/** A complete copy of the organization's records, taken now, with a checksum so a later copy can be proven unchanged. */
+export const recordArchives = pgTable(
+  'record_archives',
+  {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** manual (someone pressed the button) or scheduled (the monthly job). */
+    kind: text('kind').notNull().default('manual'),
+    /** download (handed to the person to keep) or cloud (saved in the project's private storage). */
+    location: text('location').notNull().default('download'),
+    objectKey: text('object_key'),
+    bytes: integer('bytes').notNull(),
+    sha256: text('sha256').notNull(),
+    /** How many rows of each kind of record are in it. */
+    rowCounts: jsonb('row_counts').notNull(),
+    createdBy: text('created_by'),
+    /** The last day the organization has committed to keep this archive (taken date plus the retention period). */
+    retainUntil: date('retain_until').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ix_record_archives_org_created').on(t.organizationId, t.createdAt)],
 );

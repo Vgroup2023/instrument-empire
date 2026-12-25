@@ -260,6 +260,13 @@
       "when": 1798170426446,
       "tag": "0036_audit_trail_coverage",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798171946168,
+      "tag": "0037_records_retention",
+      "breakpoints": true
     }
   ]
 }

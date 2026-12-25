@@ -106,6 +106,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: '/dashboard/audit-trail', label: 'Audit trail', icon: '🛡️', description: 'Who invited, changed, suspended or deleted what, and when. For owners and administrators.' },
       { href: '/dashboard/counsel', label: 'Counsel (AI lawyer)', icon: '⚖️', description: 'Legal research, contract review and drafting across business, trade, family and civil law.' },
+      { href: '/dashboard/retention', label: 'Records & retention', icon: '🗄️', description: 'Keep records for 7 to 10 years, see where the data lives, and archive it to the cloud or your own computer.' },
       { href: '/dashboard/settings', label: 'Settings & connection', icon: '⚙️', description: 'Optional QuickBooks connection and provider status.' },
       { href: '/dashboard/team', label: 'Team & access', icon: '👥', description: 'Invite people, give each a role and departments, and see who can do what.' },
     ],

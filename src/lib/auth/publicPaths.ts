@@ -22,6 +22,8 @@ export function isPublicPath(pathname: string): boolean {
     pathname === '/api/logout' ||
     // Called by an external scheduler, not a browser: it authenticates itself with CRON_SECRET.
     pathname.startsWith('/api/recurring/run-due') ||
+    // The monthly archive of the records is also called by the scheduler, and refuses to run without CRON_SECRET.
+    pathname === '/api/archive/run' ||
     // Same for the agent run; the handler checks CRON_SECRET or a session itself.
     pathname.startsWith('/api/agents/run') ||
     // Carrier / TMS / WMS / email / text webhooks authenticate with INTEGRATION_KEY in the handler.

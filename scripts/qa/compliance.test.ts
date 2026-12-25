@@ -33,7 +33,7 @@ async function withDb() {
   if (!process.env.DATABASE_URL) { console.log('compliance: ok (code checks only; set DATABASE_URL for the database checks)'); return; }
   const { getDb } = await import('../../src/db/client');
   const { accounts, auditLog, customers, invoices } = await import('../../src/db/schema');
-  const { and, eq, inArray, like } = await import('drizzle-orm');
+  const { eq, inArray, like } = await import('drizzle-orm');
   const { runAsActor } = await import('../../src/lib/tenancy/actor');
   const { createCustomer, updateCustomer } = await import('../../src/lib/accounting/customers');
   const { createInvoice, updateInvoice, deleteInvoice, recordInvoicePayment, deleteInvoicePayment } = await import('../../src/lib/accounting/invoices');
@@ -84,7 +84,7 @@ async function withDb() {
   const listed = (await listAuditLog('customer')).find((e) => e.EntityId === c.Id);
   assert.equal(listed?.Actor, 'API key: QA ACE platform');
 
-  await db.delete(auditLog).where(and(inArray(auditLog.entityId, [c.Id, inv.Id, pay.Id, bank.Id])));
+  // The audit rows stay: the books' change history is append-only, so a test cannot (and must not) remove its own evidence.
   await clean();
   console.log('compliance (database): ok');
 }

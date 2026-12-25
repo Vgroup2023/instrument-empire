@@ -36,6 +36,7 @@ export function TeamClient({ initial, me }: { initial: Person[]; me: Me }) {
   const [people, setPeople] = useState(initial);
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<Person | null>(null);
+  const [removing, setRemoving] = useState<Person | null>(null);
   const [link, setLink] = useState<{ title: string; url: string; emailed: boolean } | null>(null);
 
   const reload = async () => {
@@ -111,6 +112,7 @@ export function TeamClient({ initial, me }: { initial: Person[]; me: Me }) {
                           <>
                             <Button size="sm" variant="secondary" onClick={() => newLink(p)}>Reset password</Button>
                             {p.status === 'active' ? <Button size="sm" variant="ghost" onClick={() => setStatus(p, 'disabled')}>Disable</Button> : <Button size="sm" variant="secondary" onClick={() => setStatus(p, 'active')}>Enable</Button>}
+                            <Button size="sm" variant="ghost" className="text-red-600 hover:bg-red-50" onClick={() => setRemoving(p)}>Remove</Button>
                           </>
                         )}
                       </div>
@@ -140,8 +142,46 @@ export function TeamClient({ initial, me }: { initial: Person[]; me: Me }) {
         await reload();
       }} /> : null}
       {editing ? <PersonDialog key={editing.id} me={me} person={editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); notify('Saved.'); await reload(); }} /> : null}
+      {removing ? <RemoveDialog person={removing} others={people.filter((x) => x.status === 'active' && x.id !== removing.id)} onClose={() => setRemoving(null)} onDone={async (n) => { const name = removing.name; setRemoving(null); notify(n > 0 ? `${name} was removed and ${n} open task${n === 1 ? '' : 's'} handed over.` : `${name} was removed.`); await reload(); }} /> : null}
       {link ? <LinkDialog {...link} onClose={() => setLink(null)} /> : null}
     </div>
+  );
+}
+
+/** Removing a person is permanent for access (they can be added again later) but never touches what they created. */
+function RemoveDialog({ person, others, onClose, onDone }: { person: Person; others: Person[]; onClose: () => void; onDone: (tasksReassigned: number) => void | Promise<void> }) {
+  const [reassignTo, setReassignTo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function remove() {
+    setError(null);
+    setBusy(true);
+    try {
+      const r = await call<{ tasksReassigned?: number }>(`/api/team/${person.id}`, 'DELETE', reassignTo ? { reassignTo } : undefined);
+      await onDone(r.tasksReassigned ?? 0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That did not work.');
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open onClose={onClose} title={`Remove ${person.name}?`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={busy} onClick={remove}>Remove {person.name}</Button></>}>
+      <div className="space-y-3 text-sm text-slate-700">
+        <p>{person.name} ({person.email}) will lose access to this organization straight away and disappear from this list. Everything they created, such as invoices, notes and messages, stays exactly as it is, under their name, and the audit trail keeps a record of this removal.</p>
+        <p>You can add them again later with the same email.</p>
+        {others.length > 0 ? (
+          <div>
+            <Label htmlFor="reassign">Hand their open tasks to (optional)</Label>
+            <Select id="reassign" value={reassignTo} onChange={(e) => setReassignTo(e.target.value)}>
+              <option value="">Leave them as they are</option>
+              {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </Select>
+          </div>
+        ) : null}
+        {error ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-red-700">{error}</p> : null}
+      </div>
+    </Modal>
   );
 }
 

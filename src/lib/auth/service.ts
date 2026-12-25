@@ -172,7 +172,11 @@ export async function inviteUser(actor: Principal & { name: string }, input: unk
       if (!ctx) throw new ConflictError('Someone with that email already has an account.');
       const [already] = await tx.select({ s: organizationMemberships.status }).from(organizationMemberships).where(and(eq(organizationMemberships.userId, clash.id), eq(organizationMemberships.organizationId, ctx.organizationId)));
       if (already && already.s !== 'removed') throw new ConflictError('Someone with that email already has an account.');
-      if (clash.status === 'disabled') throw new ConflictError('That account is turned off. Turn it back on first.');
+      const wasRemoved = already?.s === 'removed';
+      if (clash.status === 'disabled' && !wasRemoved) throw new ConflictError('That account is turned off. Turn it back on first.');
+      // Someone removed earlier had their account turned off with the removal (when this was their only organization). Adding
+      // them back turns it on again; they keep their password and every record that carries their name.
+      if (wasRemoved && clash.status === 'disabled') await tx.update(appUsers).set({ status: 'active', role, departments, updatedAt: new Date(), sessionVersion: clash.sessionVersion + 1 }).where(eq(appUsers.id, clash.id));
       await syncMembership(tx, ctx.organizationId, { id: clash.id, role, departments, status: 'active' }, ctx.actorId);
       await audit(tx, { organizationId: ctx.organizationId, actorId: ctx.actorId, action: 'member.added', targetType: 'user', targetId: clash.id, ipAddress: ctx.ip, metadata: { email, role, departments, existingAccount: true } });
       return { user: await orgView(tx, clash, ctx.organizationId), kind: 'added' as const };
@@ -255,6 +259,49 @@ export async function updateUser(actor: Principal & { id?: string | null }, id: 
       if (name !== cur.name) await audit(tx, { ...base, action: 'member.renamed', metadata: { from: cur.name, to: name } });
     }
     return orgView(tx, row, ctx?.organizationId);
+  });
+}
+
+/**
+ * Removes a person from this organization for good: they can no longer sign in to it or appear in its lists, their open
+ * tasks can be handed to someone else, and everything they created stays exactly as it was, under their name (the
+ * history of the books must never change). If this was their only organization their account is turned off too, so
+ * they cannot sign in at all; if they belong to others, those are untouched. Adding the same email again brings them back.
+ * Nobody can remove themselves, and the last active owner can never be removed.
+ */
+export async function removeMember(actor: Principal & { id?: string | null }, id: string, input: unknown, ctx: ChangeContext): Promise<{ tasksReassigned: number }> {
+  uuid(id, 'Person');
+  const raw = asRecord(input ?? {}, 'The removal');
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx.select().from(appUsers).where(eq(appUsers.id, id));
+    if (!row) throw new NotFoundError('That person was not found.');
+    const [m] = await tx.select({ s: organizationMemberships.status }).from(organizationMemberships).where(and(eq(organizationMemberships.userId, id), eq(organizationMemberships.organizationId, ctx.organizationId)));
+    if (!m || m.s === 'removed') throw new NotFoundError('That person is not in this organization.');
+    const cur = await orgView(tx, row, ctx.organizationId);
+    if (cur.status === 'invited') throw new ConflictError('That invitation has not been accepted. Cancel the invitation instead.');
+    if (actor.id === id) throw new ConflictError('You can not remove yourself.');
+    if (!canManageUser(actor, { role: cur.role, departments: cur.departments, isSelf: false }, { role: cur.role, departments: cur.departments })) throw new ConflictError('You can not remove that person.');
+    if (cur.role === 'owner') {
+      const owners = (await tx.select({ id: organizationMemberships.userId }).from(organizationMemberships).where(and(eq(organizationMemberships.organizationId, ctx.organizationId), eq(organizationMemberships.role, 'org_owner'), eq(organizationMemberships.status, 'active')))).map((o) => o.id);
+      if (wouldLeaveNoOwner(owners.map((o) => ({ userId: o, orgRole: 'org_owner' as const, status: 'active' as const })), { userId: id, status: 'removed' })) throw new ConflictError('There must always be at least one active owner.');
+    }
+    let reassigned = 0;
+    if (raw.reassignTo !== undefined && raw.reassignTo !== null && raw.reassignTo !== '') {
+      const to = uuid(raw.reassignTo, 'Person to hand the work to');
+      if (to === id) throw new ValidationError('Choose someone else to hand the work to.');
+      const [target] = await tx.select({ s: appUsers.status }).from(appUsers).innerJoin(organizationMemberships, and(eq(organizationMemberships.userId, appUsers.id), eq(organizationMemberships.organizationId, ctx.organizationId), eq(organizationMemberships.status, 'active'))).where(eq(appUsers.id, to));
+      if (!target || target.s !== 'active') throw new ValidationError('The person you chose to take over the work must be an active member of this organization.');
+      reassigned = (await tx.update(teamTasks).set({ toUserId: to }).where(and(eq(teamTasks.toUserId, id), eq(teamTasks.status, 'open'))).returning({ id: teamTasks.id })).length;
+    }
+    // Out of this organization: no teams, membership marked removed (kept as a record, never deleted).
+    await tx.delete(teamMemberships).where(and(eq(teamMemberships.userId, id), eq(teamMemberships.organizationId, ctx.organizationId)));
+    await tx.update(organizationMemberships).set({ status: 'removed', updatedAt: new Date() }).where(and(eq(organizationMemberships.userId, id), eq(organizationMemberships.organizationId, ctx.organizationId)));
+    await tx.delete(appUserTokens).where(and(eq(appUserTokens.userId, id), isNull(appUserTokens.usedAt)));
+    const [elsewhere] = await tx.select({ n: sql<number>`count(*)::int` }).from(organizationMemberships).where(and(eq(organizationMemberships.userId, id), sql`${organizationMemberships.organizationId} <> ${ctx.organizationId}`, eq(organizationMemberships.status, 'active')));
+    // Signed out everywhere within about half a minute; and, with no other organization, unable to sign in at all.
+    await tx.update(appUsers).set({ ...(elsewhere!.n === 0 ? { status: 'disabled' as const } : {}), sessionVersion: row.sessionVersion + 1, updatedAt: new Date() }).where(eq(appUsers.id, id));
+    await audit(tx, { organizationId: ctx.organizationId, actorId: ctx.actorId, action: 'member.removed', targetType: 'user', targetId: id, ipAddress: ctx.ip, metadata: { email: cur.email, name: cur.name, role: cur.role, departments: cur.departments, tasksReassigned: reassigned, reassignedTo: raw.reassignTo || undefined } });
+    return { tasksReassigned: reassigned };
   });
 }
 

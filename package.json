@@ -39,6 +39,7 @@
     "qa:customs": "tsx scripts/qa/customs.test.ts",
     "qa:ace": "node --test integrations/ace/globlexus-client.test.cjs",
     "qa:compliance": "tsx scripts/qa/compliance.test.ts",
+    "qa:admin": "tsx scripts/qa/admin.test.ts",
     "qa:retention": "tsx scripts/qa/retention.test.ts"
   },
   "dependencies": {

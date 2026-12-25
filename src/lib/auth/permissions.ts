@@ -12,11 +12,11 @@ export type DepartmentKey = (typeof DEPARTMENTS)[number]['key'];
 export const DEPARTMENT_KEYS = DEPARTMENTS.map((d) => d.key) as DepartmentKey[];
 
 export const ROLES = [
-  { key: 'owner', name: 'Owner', blurb: 'Everything, including managing the owner accounts' },
+  { key: 'owner', name: 'Owner (super user)', blurb: 'Everything, including managing the owner accounts and every record' },
   { key: 'admin', name: 'Admin', blurb: 'Everything, and manages everyone except owners' },
-  { key: 'manager', name: 'Department manager', blurb: 'Full access to their departments and manages the people in them' },
-  { key: 'member', name: 'Team member', blurb: 'Full access to their departments' },
-  { key: 'viewer', name: 'View only', blurb: 'Can look at their departments but not change anything' },
+  { key: 'manager', name: 'Manager', blurb: 'Full access to their departments, and manages the editors and viewers in them' },
+  { key: 'member', name: 'Editor', blurb: 'Can add, change and delete records in their departments' },
+  { key: 'viewer', name: 'Viewer', blurb: 'Can look at their departments but not change anything' },
 ] as const;
 export type RoleKey = (typeof ROLES)[number]['key'];
 export const ROLE_KEYS = ROLES.map((r) => r.key) as RoleKey[];

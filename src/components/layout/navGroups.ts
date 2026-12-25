@@ -104,6 +104,7 @@ export const navGroups: NavGroup[] = [
   {
     title: 'Administration',
     items: [
+      { href: '/dashboard/admin', label: 'Admin console', icon: '🧭', description: 'The super user view: people and roles, who can do what, every kind of record, and recent changes.' },
       { href: '/dashboard/audit-trail', label: 'Audit trail', icon: '🛡️', description: 'Who invited, changed, suspended or deleted what, and when. For owners and administrators.' },
       { href: '/dashboard/counsel', label: 'Counsel (AI lawyer)', icon: '⚖️', description: 'Legal research, contract review and drafting across business, trade, family and civil law.' },
       { href: '/dashboard/retention', label: 'Records & retention', icon: '🗄️', description: 'Keep records for 7 to 10 years, see where the data lives, and archive it to the cloud or your own computer.' },

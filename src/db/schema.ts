@@ -47,6 +47,7 @@ export const documentEntityTypeEnum = pgEnum('document_entity_type', [
 export const auditLogEntityTypeEnum = pgEnum('audit_log_entity_type', [
   'journal_entry', 'account',
   'invoice', 'invoice_payment', 'estimate', 'bill', 'bill_payment', 'expense', 'customer', 'vendor', 'product', 'transfer',
+  'pay_run', 'tax_return',
 ]);
 export const auditLogActionEnum = pgEnum('audit_log_action', ['create', 'update', 'delete']);
 

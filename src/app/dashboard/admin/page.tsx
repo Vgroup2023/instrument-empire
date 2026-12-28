@@ -40,6 +40,8 @@ const REGISTRY: Registry[] = [
   { label: 'Orders', href: '/dashboard/orders', table: schema.orders },
   { label: 'Shipments', href: '/dashboard/shipments', table: schema.shipments },
   { label: 'Employees', href: '/dashboard/payroll', table: schema.payrollEmployees },
+  { label: 'Pay runs', href: '/dashboard/pay-runs', table: schema.payRuns, entity: 'pay_run', note: 'Only a draft can be deleted; a finished run is voided, never removed' },
+  { label: 'Tax returns', href: '/dashboard/tax', table: schema.taxReturns, entity: 'tax_return' },
   { label: 'Files', href: '/dashboard/files', table: schema.files },
 ];
 

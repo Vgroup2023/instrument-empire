@@ -12,7 +12,8 @@ import { currentActor } from '@/lib/tenancy/actor';
 
 export type AuditEntityType =
   | 'journal_entry' | 'account'
-  | 'invoice' | 'invoice_payment' | 'estimate' | 'bill' | 'bill_payment' | 'expense' | 'customer' | 'vendor' | 'product' | 'transfer';
+  | 'invoice' | 'invoice_payment' | 'estimate' | 'bill' | 'bill_payment' | 'expense' | 'customer' | 'vendor' | 'product' | 'transfer'
+  | 'pay_run' | 'tax_return';
 export type AuditAction = 'create' | 'update' | 'delete';
 
 export interface AuditLogEntry {
@@ -84,7 +85,7 @@ interface AuditSpec<A extends unknown[], R> {
   entityType: AuditEntityType;
   action: AuditAction;
   /** The record(s) this call changed, from its result and arguments. Default: the result itself, by its Id. */
-  record?: (result: R, args: A) => { id: string; after?: unknown }[];
+  record?: (result: R, args: A) => { id: string; after?: unknown }[] | Promise<{ id: string; after?: unknown }[]>;
   /** Reads the record as it is now, before the call changes it. A failure here never stops the call. */
   before?: (args: A) => Promise<unknown>;
 }
@@ -105,7 +106,7 @@ export function audited<A extends unknown[], R>(spec: AuditSpec<A, R>, fn: (...a
       }
     }
     const result = await fn(...args);
-    const items = spec.record ? spec.record(result, args) : [{ id: (result as { Id: string }).Id, after: result as unknown }];
+    const items = spec.record ? await spec.record(result, args) : [{ id: (result as { Id: string }).Id, after: result as unknown }];
     for (const item of items) {
       await recordAuditLog({
         entityType: spec.entityType,

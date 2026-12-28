@@ -3,7 +3,7 @@ import { getDb } from '@/db/client';
 import {
   accounts, journalEntries, journalLines, payRunItems, payRuns, payrollEmployees, payrollProfiles, payrollSettings, timeEntries,
 } from '@/db/schema';
-import { recordAuditLog } from '@/lib/accounting/auditLog';
+import { audited, recordAuditLog } from '@/lib/accounting/auditLog';
 import { createAccount } from '@/lib/accounting/chartOfAccounts';
 import type { Executor, Tx } from '@/lib/accounting/entryRules';
 import { ConflictError, NotFoundError, ValidationError, asRecord, isoDate, money, oneOf, optText, uuid } from '@/lib/validation';
@@ -350,7 +350,7 @@ async function loadDailyHours(ex: Executor, employeeIds: string[], start: string
   return { daily, unapproved };
 }
 
-export async function createRun(input: unknown): Promise<{ id: string; skipped: string[] }> {
+async function createRunImpl(input: unknown): Promise<{ id: string; skipped: string[] }> {
   const raw = asRecord(input, 'The pay run');
   const settings = await getPaySettings();
   const frequency = oneOf(raw.frequency ?? settings.frequency, 'Pay frequency', FREQUENCIES);
@@ -509,7 +509,7 @@ async function lockDraft(tx: Tx, runId: string) {
 }
 
 /** Change an item's hours or add extra pay (a bonus, a reimbursement paid as wages). The taxes are worked out again. */
-export async function updateItem(runId: string, itemId: string, input: unknown): Promise<void> {
+async function updateItemImpl(runId: string, itemId: string, input: unknown): Promise<void> {
   uuid(runId, 'Pay run');
   uuid(itemId, 'Pay item');
   const raw = asRecord(input, 'The pay item');
@@ -536,7 +536,7 @@ export async function updateItem(runId: string, itemId: string, input: unknown):
   });
 }
 
-export async function removeItem(runId: string, itemId: string): Promise<void> {
+async function removeItemImpl(runId: string, itemId: string): Promise<void> {
   uuid(runId, 'Pay run');
   uuid(itemId, 'Pay item');
   await getDb().transaction(async (tx) => {
@@ -545,7 +545,7 @@ export async function removeItem(runId: string, itemId: string): Promise<void> {
   });
 }
 
-export async function deleteDraftRun(runId: string): Promise<void> {
+async function deleteDraftRunImpl(runId: string): Promise<void> {
   uuid(runId, 'Pay run');
   await getDb().transaction(async (tx) => {
     await lockDraft(tx, runId);
@@ -567,7 +567,7 @@ export function journalLinesFor(t: RunTotals, settings: PaySettings, payrollTaxe
   return lines.filter((l) => l.amount > 0);
 }
 
-export async function finalizeRun(runId: string): Promise<RunView> {
+async function finalizeRunImpl(runId: string): Promise<RunView> {
   uuid(runId, 'Pay run');
   const settings = await getPaySettings();
   const missing = (['wagesAccountId', 'employerTaxAccountId', 'taxPayableAccountId', 'deductionsPayableAccountId', 'payFromAccountId'] as const).filter((k) => !settings[k]);
@@ -614,7 +614,7 @@ export async function finalizeRun(runId: string): Promise<RunView> {
 }
 
 /** Cancel a finished run: post the opposite journal entry and take it out of the year-to-date totals. */
-export async function voidRun(runId: string): Promise<RunView> {
+async function voidRunImpl(runId: string): Promise<RunView> {
   uuid(runId, 'Pay run');
   await getDb().transaction(async (tx) => {
     const [run] = await tx.select().from(payRuns).where(eq(payRuns.id, runId)).for('update');
@@ -695,3 +695,11 @@ export async function taxSummary(year: number, quarter: number): Promise<TaxSumm
     form941Total: round2(Number(r.federal) + Number(r.ss) + Number(r.ssEr) + Number(r.med) + Number(r.medEr) + Number(r.addl)),
   };
 }
+
+// Every change to pay runs is recorded in the audit trail (who, what, the run before and after).
+export const createRun = audited({ entityType: 'pay_run', action: 'create', record: async (r) => [{ id: r.id, after: await getRun(r.id) }] }, createRunImpl);
+export const updateItem = audited({ entityType: 'pay_run', action: 'update', before: (a) => getRun(a[0]), record: async (_r, a) => [{ id: a[0], after: await getRun(a[0]) }] }, updateItemImpl);
+export const removeItem = audited({ entityType: 'pay_run', action: 'update', before: (a) => getRun(a[0]), record: async (_r, a) => [{ id: a[0], after: await getRun(a[0]) }] }, removeItemImpl);
+export const deleteDraftRun = audited({ entityType: 'pay_run', action: 'delete', before: (a) => getRun(a[0]), record: (_r, a) => [{ id: a[0] }] }, deleteDraftRunImpl);
+export const finalizeRun = audited({ entityType: 'pay_run', action: 'update', before: (a) => getRun(a[0]), record: (r, a) => [{ id: a[0], after: r }] }, finalizeRunImpl);
+export const voidRun = audited({ entityType: 'pay_run', action: 'update', before: (a) => getRun(a[0]), record: (r, a) => [{ id: a[0], after: r }] }, voidRunImpl);

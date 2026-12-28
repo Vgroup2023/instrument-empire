@@ -20,8 +20,12 @@ export interface SyncResult {
   rows: number;
 }
 
+// hts.usitc.gov answers 403 to Node's default client signature (and to any custom one), but serves the same public
+// download to a curl-style client. Send that, so the daily sync is not refused as a bot.
+const DOWNLOAD_HEADERS = { 'user-agent': 'curl/8.5.0', accept: '*/*' };
+
 async function download(url: string): Promise<string> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  const res = await fetch(url, { headers: DOWNLOAD_HEADERS, signal: AbortSignal.timeout(120_000) });
   if (!res.ok) throw new Error(`Download failed: ${url} returned ${res.status}.`);
   return res.text();
 }

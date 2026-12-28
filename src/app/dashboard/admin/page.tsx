@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { count, max } from 'drizzle-orm';
+import { getTableName, max, sql } from 'drizzle-orm';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -16,6 +16,7 @@ import { getTenantContext } from '@/lib/tenancy/context';
 import { listAuditLog, type AuditEntityType, type AuditLogEntry } from '@/lib/accounting/auditLog';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { formatDate } from '@/lib/format';
+import { withTimeout } from '@/lib/withTimeout';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,12 +49,23 @@ const levelBadge: Record<Level, { text: string; tone: 'success' | 'warning' | 'n
   none: { text: 'No access', tone: 'neutral' },
 };
 
+// Each section loads on its own, with a time limit, so one slow or failing query can never take the whole page down:
+// a section that does not answer in time shows dashes or "could not load" and the rest of the page still opens.
+const SECTION_MS = 4000;
 async function safe<T>(work: () => Promise<T>, fallback: T): Promise<T> {
   try {
-    return await work();
-  } catch {
+    return await withTimeout(work(), SECTION_MS, 'This section took too long to load.');
+  } catch (err) {
+    console.error(JSON.stringify({ page: 'admin-console', error: err instanceof Error ? err.message : String(err) }));
     return fallback;
   }
+}
+
+/** A date from the database, whether it arrives as a Date or as text; null if it is missing or not a date. */
+function asDate(value: unknown): Date | null {
+  if (!value) return null;
+  const d = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 export default async function AdminConsolePage() {
@@ -61,24 +73,35 @@ export default async function AdminConsolePage() {
   if (!me) redirect('/login?next=/dashboard/admin');
   if (!isOwnerOrAdmin(me)) redirect('/dashboard?denied=1');
   const db = getDb();
-  const orgId = (await getTenantContext())?.organizationId;
+  const orgId = await safe(async () => (await getTenantContext())?.organizationId, undefined);
 
   const [people, counts, lastChanged, recent] = await Promise.all([
-    safe(() => listUsers(orgId), [] as AppUser[]),
-    Promise.all(REGISTRY.map((r) => safe(async () => (await db.select({ n: count() }).from(r.table as PgTable))[0]?.n ?? 0, null as number | null))),
-    safe(async () => new Map((await db.select({ t: schema.auditLog.entityType, at: max(schema.auditLog.createdAt) }).from(schema.auditLog).groupBy(schema.auditLog.entityType)).map((r) => [r.t, r.at])), new Map<string, Date | null>()),
+    safe(() => listUsers(orgId), null as AppUser[] | null),
+    // One round trip for every count, not one per kind of record.
+    safe(async () => {
+      const names = REGISTRY.map((r) => getTableName(r.table as PgTable));
+      const rows = await db.execute<{ t: string; n: number }>(sql.raw(names.map((n) => `select '${n}' as t, count(*)::int as n from "${n}"`).join(' union all ')));
+      return new Map(rows.map((r) => [r.t, Number(r.n)] as const));
+    }, null as Map<string, number> | null),
+    safe(async () => new Map((await db.select({ t: schema.auditLog.entityType, at: max(schema.auditLog.createdAt) }).from(schema.auditLog).groupBy(schema.auditLog.entityType)).map((r) => [r.t, asDate(r.at)] as const)), new Map<string, Date | null>()),
     safe(() => listAuditLog().then((e) => e.slice(0, 8)), [] as AuditLogEntry[]),
   ]);
+  const team = people ?? [];
 
-  const byRole = ROLES.map((r) => ({ role: r, n: people.filter((p) => p.role === r.key && p.status === 'active').length }));
+  const byRole = ROLES.map((r) => ({ role: r, n: team.filter((p) => p.role === r.key && p.status === 'active').length }));
   const matrix = accessMatrix();
 
   return (
     <div className="space-y-6">
+      {people === null || counts === null ? (
+        <div role="status" className="rounded-xl2 border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Some figures on this page could not be loaded just now ({[people === null ? 'people' : null, counts === null ? 'record counts' : null].filter(Boolean).join(' and ')}). Refresh in a moment to try again. Everything else is shown as normal.
+        </div>
+      ) : null}
       <PageHeader title="Admin console" description="The super user's view: who can do what, every kind of record in the system with a way in to add, change or remove it, and what changed lately. Only owners and administrators can open this page." />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="People with access" value={String(people.filter((p) => p.status === 'active').length)} hint={`${people.filter((p) => p.status === 'invited').length} invited, ${people.filter((p) => p.status === 'disabled').length} disabled`} />
+        <StatCard label="People with access" value={people === null ? '—' : String(team.filter((p) => p.status === 'active').length)} hint={`${team.filter((p) => p.status === 'invited').length} invited, ${team.filter((p) => p.status === 'disabled').length} disabled`} />
         {byRole.filter((x) => ['admin', 'manager', 'member'].includes(x.role.key)).map((x) => (
           <StatCard key={x.role.key} label={`${x.role.name}s`} value={String(x.n)} hint={x.role.blurb} />
         ))}
@@ -143,12 +166,13 @@ export default async function AdminConsolePage() {
               <Tr><Th>Records</Th><Th className="text-right">How many</Th><Th>Last changed</Th><Th className="text-right">Add, edit or delete</Th></Tr>
             </Thead>
             <Tbody>
-              {REGISTRY.map((r, i) => {
+              {REGISTRY.map((r) => {
                 const last = r.entity ? lastChanged.get(r.entity) : null;
+                const n = counts?.get(getTableName(r.table as PgTable));
                 return (
                   <Tr key={r.label}>
                     <Td className="whitespace-normal font-medium text-slate-800">{r.label}{r.note ? <p className="text-xs font-normal text-slate-500">{r.note}</p> : null}</Td>
-                    <Td className="text-right tabular-nums">{counts[i] ?? '—'}</Td>
+                    <Td className="text-right tabular-nums">{n ?? '—'}</Td>
                     <Td className="text-slate-600">{last ? formatDate(last.toISOString()) : r.entity ? 'Not yet' : '—'}</Td>
                     <Td className="text-right"><Link href={r.href} className="text-sm font-medium text-royal-600 hover:underline">Open</Link></Td>
                   </Tr>

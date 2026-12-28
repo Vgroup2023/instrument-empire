@@ -258,6 +258,13 @@ async function database() {
   // what is owed, from finished runs
   await pay.deleteDraftRun(again.id);
   await pay.deleteDraftRun(second.id);
+  // Finishing and voiding a run are on the audit trail too (the draft steps are checked in qa:compliance).
+  const { auditLog } = schema;
+  const trail = await db.select().from(auditLog).where(eq(auditLog.entityId, first.id)).orderBy(auditLog.createdAt);
+  assert.deepEqual(trail.map((r) => `${r.entityType}:${r.action}`), ['pay_run:create', 'pay_run:update', 'pay_run:update', 'pay_run:update', 'pay_run:update'], 'created, a bonus added, the bonus taken off, finished, voided');
+  assert.equal((trail[3]!.before as { status: string }).status, 'draft');
+  assert.equal((trail[3]!.after as { status: string }).status, 'final', 'finishing it');
+  assert.equal((trail[4]!.after as { status: string }).status, 'void', 'voiding it');
   const q = await pay.taxSummary(2026, 1);
   assert.equal(q.runs, 1, 'only the made up earlier run is final and not void');
   await assert.rejects(() => pay.taxSummary(2026, 5), ValidationError);

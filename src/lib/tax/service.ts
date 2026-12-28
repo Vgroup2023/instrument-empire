@@ -1,6 +1,7 @@
 import { desc, eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
 import { taxReturns } from '@/db/schema';
+import { audited } from '@/lib/accounting/auditLog';
 import { NotFoundError, ValidationError, asRecord, oneOf, text, uuid } from '@/lib/validation';
 import type { Country, TaxInputs } from './types';
 
@@ -58,7 +59,7 @@ export async function getTaxReturn(idRaw: unknown): Promise<TaxReturnRow> {
   return toRow(row);
 }
 
-export async function createTaxReturn(raw: unknown): Promise<TaxReturnRow> {
+async function createTaxReturnImpl(raw: unknown): Promise<TaxReturnRow> {
   const b = asRecord(raw, 'The return');
   const country = oneOf(b.country, 'Country', ['US', 'CA'] as const);
   const taxYear = Number(b.taxYear ?? SUPPORTED_TAX_YEARS[0]);
@@ -69,7 +70,7 @@ export async function createTaxReturn(raw: unknown): Promise<TaxReturnRow> {
   return toRow(row);
 }
 
-export async function updateTaxReturn(idRaw: unknown, raw: unknown): Promise<TaxReturnRow> {
+async function updateTaxReturnImpl(idRaw: unknown, raw: unknown): Promise<TaxReturnRow> {
   const id = uuid(idRaw, 'Return');
   const b = asRecord(raw, 'The update');
   const patch: Partial<typeof taxReturns.$inferInsert> = { updatedAt: new Date() };
@@ -81,8 +82,13 @@ export async function updateTaxReturn(idRaw: unknown, raw: unknown): Promise<Tax
   return toRow(row);
 }
 
-export async function deleteTaxReturn(idRaw: unknown): Promise<void> {
+async function deleteTaxReturnImpl(idRaw: unknown): Promise<void> {
   const id = uuid(idRaw, 'Return');
   const deleted = await getDb().delete(taxReturns).where(eq(taxReturns.id, id)).returning({ id: taxReturns.id });
   if (deleted.length === 0) throw new NotFoundError('That return was not found.');
 }
+
+// Every change to pay runs is recorded in the audit trail (who, what, the run before and after).
+export const createTaxReturn = audited({ entityType: 'tax_return', action: 'create', record: (r) => [{ id: r.id, after: r }] }, createTaxReturnImpl);
+export const updateTaxReturn = audited({ entityType: 'tax_return', action: 'update', before: (a) => getTaxReturn(a[0]), record: (r) => [{ id: r.id, after: r }] }, updateTaxReturnImpl);
+export const deleteTaxReturn = audited({ entityType: 'tax_return', action: 'delete', before: (a) => getTaxReturn(a[0]), record: (_r, a) => [{ id: String(a[0]) }] }, deleteTaxReturnImpl);

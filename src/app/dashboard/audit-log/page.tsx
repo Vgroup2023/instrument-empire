@@ -13,7 +13,7 @@ export default async function AuditLogPage() {
     <div>
       <PageHeader
         title="Audit log"
-        description="A change-history trail for the books: invoices, estimates, bills, expenses, payments, customers, vendors, products, transfers, journal entries and the chart of accounts. Each entry shows who made the change (a person, or an API key such as the ACE platform), what it was, and when. Open an entry to see the record as it was saved; for an edit, the record before is the previous entry for it."
+        description="A change-history trail for the books: invoices, estimates, bills, expenses, payments, customers, vendors, products, transfers, pay runs, tax returns, journal entries and the chart of accounts. Each entry shows who made the change (a person, or an API key such as the ACE platform), what it was, and when. Open an entry to see the record as it was saved; for an edit, the record before is the previous entry for it."
       />
       <AuditLogBody />
     </div>

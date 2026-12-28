@@ -26,6 +26,8 @@ const ENTITY_LABEL: Record<string, string> = {
   vendor: 'Vendor',
   product: 'Product or service',
   transfer: 'Transfer',
+  pay_run: 'Pay run',
+  tax_return: 'Tax return',
 };
 
 export function AuditLogRow({ entry }: { entry: AuditLogEntry }) {

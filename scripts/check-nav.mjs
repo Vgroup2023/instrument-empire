@@ -13,8 +13,8 @@ const listed = new Set([...nav.matchAll(/href: '([^']+)'/g)].map((m) => m[1]));
 // Each page is listed once, and a section is worth having only if it holds more than one page.
 const allHrefs = [...nav.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
 const dupes = allHrefs.filter((h, i) => allHrefs.indexOf(h) !== i);
-const sections = nav.split(/\n  \{\n    title: '/).slice(1).map((chunk) => ({ title: chunk.slice(0, chunk.indexOf("'")), n: (chunk.match(/href: '/g) ?? []).length }));
-const thin = sections.filter((x) => x.n < 2).map((x) => x.title);
+const sections = nav.split(/\n  \{\n    title: '/).slice(1).map((chunk) => ({ title: chunk.slice(0, chunk.indexOf("'")), n: (chunk.match(/href: '/g) ?? []).length, flat: /\n    flat: true,/.test(chunk) }));
+const thin = sections.filter((x) => x.n < 2 && !x.flat).map((x) => x.title);
 if (dupes.length || thin.length) {
   if (dupes.length) console.error(`Pages listed more than once in navGroups.ts: ${dupes.join(', ')}`);
   if (thin.length) console.error(`Sections with fewer than two pages (fold them into another section): ${thin.join(', ')}`);

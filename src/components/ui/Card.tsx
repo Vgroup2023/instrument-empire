@@ -1,10 +1,14 @@
 import { HTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+export function Card({
+  className,
+  lift,
+  ...props
+}: HTMLAttributes<HTMLDivElement> & { /** Rise a little on hover: for number tiles and shortcuts, not for tables and forms. */ lift?: boolean }) {
   return (
     <div
-      className={cn('rounded-xl2 border border-slate-200 bg-surface shadow-card', className)}
+      className={cn('glass-card rounded-xl2', lift && 'glass-lift', className)}
       {...props}
     />
   );
@@ -13,7 +17,7 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('flex items-center justify-between border-b border-slate-200 px-5 py-4', className)}
+      className={cn('flex items-center justify-between border-b border-slate-200/70 px-5 py-4', className)}
       {...props}
     />
   );

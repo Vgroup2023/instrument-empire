@@ -17,7 +17,7 @@ export function InvoiceToolbar({ id, style, fileName }: { id: string; style: 'pr
     <a
       href={`/invoice/${id}?style=${key}`}
       className={`rounded-full border px-3 py-1.5 text-sm font-medium ${
-        style === key ? 'push push-navy border-[#0a3d66] bg-royal-gradient text-white' : 'push push-light border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+        style === key ? 'push push-navy border-[#0a3d66] bg-royal-gradient text-white' : 'push push-light border-slate-300 bg-white/80 text-slate-700 hover:bg-slate-50'
       }`}
     >
       {label}

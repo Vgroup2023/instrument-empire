@@ -128,8 +128,14 @@ body {
     z-index: -1;
     border-radius: inherit;
     pointer-events: none;
-    -webkit-backdrop-filter: blur(16px) saturate(160%);
-    backdrop-filter: blur(16px) saturate(160%);
+  }
+  /* Blurring what is behind a card costs the graphics chip on every frame while scrolling. It is only worth it on a
+     desktop-sized screen with a mouse; phones and tablets get the same frosted look without the blur. */
+  @media (hover: hover) and (min-width: 1024px) {
+    .glass-card::before {
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      backdrop-filter: blur(16px) saturate(160%);
+    }
   }
   /* A soft royal-blue light that follows the pointer across the card (set by GlassLight). */
   .glass-card::after {
@@ -169,8 +175,7 @@ body {
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    -webkit-backdrop-filter: blur(18px) saturate(150%);
-    backdrop-filter: blur(18px) saturate(150%);
+    /* No blur here: the bars sit beside the page, not over it, so there is nothing behind them to blur. */
     background: linear-gradient(120deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0) 45%);
   }
 

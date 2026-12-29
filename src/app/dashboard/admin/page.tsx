@@ -86,7 +86,7 @@ export default async function AdminConsolePage() {
       return new Map(rows.map((r) => [r.t, Number(r.n)] as const));
     }, null as Map<string, number> | null),
     safe(async () => new Map((await db.select({ t: schema.auditLog.entityType, at: max(schema.auditLog.createdAt) }).from(schema.auditLog).groupBy(schema.auditLog.entityType)).map((r) => [r.t, asDate(r.at)] as const)), new Map<string, Date | null>()),
-    safe(() => listAuditLog().then((e) => e.slice(0, 8)), [] as AuditLogEntry[]),
+    safe(() => listAuditLog(undefined, 8), [] as AuditLogEntry[]),
   ]);
   const team = people ?? [];
 

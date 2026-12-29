@@ -51,8 +51,8 @@ export function SalesLineChart({ points, monthName }: { points: SalesPoint[]; mo
       {xTicks.map((d) => (
         <text key={d} x={x(d)} y={H - 8} textAnchor="middle" fontSize="11" fill="#7b8794">{d}</text>
       ))}
-      <path d={path((p) => p.lastMonth)} fill="none" stroke="#c3cbd6" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <path d={path((p) => p.thisMonth)} fill="none" stroke="#22b45a" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
+      <path pathLength={1} className="draw-line" d={path((p) => p.lastMonth)} fill="none" stroke="#c3cbd6" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <path pathLength={1} className="draw-line" d={path((p) => p.thisMonth)} fill="none" stroke="#22b45a" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
       {lastThis && lastThis.thisMonth !== null ? <circle cx={x(lastThis.day)} cy={y(lastThis.thisMonth)} r="4" fill="#22b45a" stroke="#fff" strokeWidth="2" /> : null}
       {empty ? <text x={W / 2} y={H / 2} textAnchor="middle" fontSize="13" fill="#7b8794">No invoices yet in {monthName}</text> : null}
     </svg>

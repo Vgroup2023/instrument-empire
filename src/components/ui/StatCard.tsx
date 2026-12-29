@@ -12,7 +12,7 @@ interface StatCardProps {
 
 export function StatCard({ label, value, delta, hint, icon }: StatCardProps) {
   return (
-    <Card className="p-5">
+    <Card lift className="p-5">
       <div className="flex items-start justify-between">
         <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
         {icon ? <div className="text-slate-400">{icon}</div> : null}

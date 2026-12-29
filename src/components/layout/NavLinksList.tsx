@@ -131,7 +131,7 @@ function Section({ group, pathname, open, onToggle, onWarm }: { group: NavGroup;
         inert={!open}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="space-y-1.5 px-0.5 pb-3 pt-2">
+          <div className={cn('pb-3 pt-2', group.flat ? 'px-0.5' : 'ml-5 space-y-1 border-l border-white/15 pl-2.5')}>
             {group.items.map((item) => {
               const active = isActive(pathname, item.href);
               return (
@@ -146,11 +146,11 @@ function Section({ group, pathname, open, onToggle, onWarm }: { group: NavGroup;
                   onTouchStart={() => onWarm(item.href)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'push push-dark flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[14px] font-medium transition',
+                    group.flat ? 'push push-dark flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[14px] font-medium transition' : 'push push-dark flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px] font-medium transition',
                     active ? 'border-white/30 bg-white/20 text-white' : 'border-transparent bg-white/[0.06] text-slate-200 hover:bg-white/10 hover:text-white',
                   )}
                 >
-                  <span aria-hidden className="w-6 shrink-0 text-center text-[17px] leading-none">{item.icon}</span>
+                  <span aria-hidden className={cn('shrink-0 text-center leading-none', group.flat ? 'w-6 text-[17px]' : 'w-5 text-[14px]')}>{item.icon}</span>
                   <span className="min-w-0 truncate">{item.label}</span>
                 </Link>
               );

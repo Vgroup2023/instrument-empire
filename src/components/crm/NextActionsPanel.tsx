@@ -22,7 +22,7 @@ export function ActionCard({ a, onOpenContact, onDone, onReview, compact }: {
   compact?: boolean;
 }) {
   return (
-    <li className="flex gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-card">
+    <li className="flex gap-3 glass-card rounded-xl p-3">
       <span aria-hidden className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-lg">{TYPE_ICON[a.type]}</span>
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-900">

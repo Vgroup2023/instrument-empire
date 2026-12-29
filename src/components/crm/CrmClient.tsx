@@ -286,7 +286,7 @@ export function CrmClient({ initial, signedInAs }: { initial: Snap; signedInAs?:
           const badge = tabBadge[t.id];
           return (
             <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => goTab(t.id)}
-              className={`push rounded-full border px-3.5 py-1.5 text-sm font-medium ${t.gold ? 'font-semibold' : tab === t.id ? 'text-white' : 'push-light bg-white text-slate-700'}`}
+              className={`push rounded-full border px-3.5 py-1.5 text-sm font-medium ${t.gold ? 'font-semibold' : tab === t.id ? 'text-white' : 'push-light bg-white/80 text-slate-700'}`}
               style={t.gold
                 ? { background: 'linear-gradient(135deg, #f7dd8a, #d9a520 55%, #b07d0b)', borderColor: '#b07d0b', color: '#3b2a00', ['--edge' as string]: '#6b4a05', outline: tab === t.id ? '2px solid #b07d0b80' : undefined, outlineOffset: 2 }
                 : tab === t.id ? { background: `linear-gradient(135deg, ${t.from}, ${t.to})`, borderColor: t.from, ['--edge' as string]: `color-mix(in srgb, ${t.from} 65%, black)` } : { borderColor: `${t.from}55` }}>

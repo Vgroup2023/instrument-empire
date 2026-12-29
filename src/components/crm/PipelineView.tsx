@@ -9,7 +9,7 @@ import { PipelineBoard } from './PipelineBoard';
 
 function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl2 border border-slate-200 bg-white px-4 py-3 shadow-card">
+    <div className="glass-card rounded-xl2 px-4 py-3">
       <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className="mt-1 text-xl font-bold leading-none text-[#0f2059]">{value}</p>
       {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}

@@ -74,7 +74,7 @@ export function PipelineBoard({
                     key={d.id}
                     draggable
                     onDragStart={(e) => e.dataTransfer.setData('text/deal', d.id)}
-                    className="cursor-grab rounded-lg border border-slate-200 bg-white p-3 shadow-sm active:cursor-grabbing"
+                    className="cursor-grab glass-card glass-lift rounded-lg p-3 active:cursor-grabbing"
                   >
                     <button type="button" onClick={() => onOpen(d.id)} className="block w-full text-left">
                       <p className="text-sm text-slate-700">{d.title}</p>
@@ -120,7 +120,7 @@ export function PipelineBoard({
         </header>
         <ul className="flex min-h-[80px] flex-col gap-2 px-2 pb-2">
           {reorders.slice(0, 8).map((r) => (
-            <li key={r.contactId} className="rounded-lg border border-slate-200 bg-white p-3 shadow-card">
+            <li key={r.contactId} className="glass-card rounded-lg p-3">
               <button type="button" onClick={() => onOpenContact(r.contactId)} className="block w-full text-left">
                 <p className="text-sm font-semibold text-slate-900">{r.company ?? r.name}</p>
                 <p className="mt-0.5 text-sm font-bold text-[#0f2059]">{formatCurrency(r.lastValue, r.currency)}</p>

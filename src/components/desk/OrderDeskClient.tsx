@@ -90,7 +90,7 @@ export function OrderDeskClient({ data, generatedAt }: { data: DeskOverview; gen
           const last = data.lastRun[a.id] ?? null;
           const fresh = last !== null && new Date(generatedAt).getTime() - new Date(last).getTime() < STALE_HOURS * 3_600_000;
           return (
-            <div key={a.id} className="rounded-xl2 border border-slate-200 bg-surface p-4 shadow-card">
+            <div key={a.id} className="glass-card rounded-xl2 p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-slate-900">{a.name}</span>
                 <span className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -107,12 +107,12 @@ export function OrderDeskClient({ data, generatedAt }: { data: DeskOverview; gen
 
       <div className="flex flex-wrap gap-2">
         {PIPELINE.map((s) => (
-          <div key={s} className="rounded-lg border border-slate-200 bg-surface px-3 py-2 text-center shadow-card">
+          <div key={s} className="glass-card glass-lift rounded-lg px-3 py-2 text-center">
             <div className="text-lg font-semibold text-slate-900">{data.counts[s] ?? 0}</div>
             <div className="text-xs capitalize text-slate-500">{label(s)}</div>
           </div>
         ))}
-        <div className="rounded-lg border border-slate-200 bg-surface px-3 py-2 text-center shadow-card">
+        <div className="glass-card glass-lift rounded-lg px-3 py-2 text-center">
           <div className="text-lg font-semibold text-slate-900">{handledByAgent}</div>
           <div className="text-xs text-slate-500">replies sent by agent</div>
         </div>

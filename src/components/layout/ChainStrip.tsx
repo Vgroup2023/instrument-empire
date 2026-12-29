@@ -14,7 +14,7 @@ export function ChainStrip() {
   const prev = neighbours(first.id).prev;
   const next = neighbours(last.id).next;
   return (
-    <nav aria-label="Where this page sits in the agent workflow" className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 print:hidden">
+    <nav aria-label="Where this page sits in the agent workflow" className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 glass-card rounded-lg px-3 py-2 text-xs text-slate-600 print:hidden">
       <Link href="/dashboard/agents" prefetch={false} className="font-semibold text-slate-800 hover:underline">Agent workflow</Link>
       <span aria-hidden>·</span>
       {prev ? <><span>comes from <Link href={prev.tab.href} prefetch={false} className="text-blue-700 hover:underline">{prev.name}</Link></span><span aria-hidden>→</span></> : <span>starts here →</span>}

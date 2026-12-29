@@ -281,6 +281,13 @@
       "when": 1798574232369,
       "tag": "0039_banking_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798581689094,
+      "tag": "0040_harden_function_search_path",
+      "breakpoints": true
     }
   ]
 }

@@ -122,11 +122,11 @@ export function audited<A extends unknown[], R>(spec: AuditSpec<A, R>, fn: (...a
 
 const LIST_LIMIT = 200;
 
-export async function listAuditLog(entityType?: AuditEntityType): Promise<AuditLogEntry[]> {
+export async function listAuditLog(entityType?: AuditEntityType, limit = LIST_LIMIT): Promise<AuditLogEntry[]> {
   const db = getDb();
   const rows = entityType
-    ? await db.select().from(auditLog).where(eq(auditLog.entityType, entityType)).orderBy(desc(auditLog.createdAt)).limit(LIST_LIMIT)
-    : await db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(LIST_LIMIT);
+    ? await db.select().from(auditLog).where(eq(auditLog.entityType, entityType)).orderBy(desc(auditLog.createdAt)).limit(Math.min(Math.max(1, limit), LIST_LIMIT))
+    : await db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(Math.min(Math.max(1, limit), LIST_LIMIT));
   return rows.map((row) => ({
     Id: row.id,
     EntityType: row.entityType,

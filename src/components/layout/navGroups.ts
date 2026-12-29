@@ -69,6 +69,8 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: '/dashboard/banking/checking', label: 'Business checking', icon: '🏦', description: 'Balance and recent activity for your operating account.' },
       { href: '/dashboard/banking/accounts', label: 'Connected accounts', icon: '🔌', description: 'Connect your company bank and credit card accounts, see balances, and bring transactions into the books.' },
+      { href: '/dashboard/banking/insurance', label: 'Insurance', icon: '🛡️', description: 'Policies your company holds, what they cost, and when each one renews.' },
+      { href: '/dashboard/banking/lending', label: 'Lending', icon: '🏷️', description: 'Loans and credit lines you owe: balance, rate and next payment.' },
       { href: '/dashboard/banking/payouts', label: 'Payouts', icon: '💸', description: 'Bill payments and transfers that have gone out of your accounts.' },
     ],
   },

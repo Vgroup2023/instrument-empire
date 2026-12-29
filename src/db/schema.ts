@@ -47,7 +47,7 @@ export const documentEntityTypeEnum = pgEnum('document_entity_type', [
 export const auditLogEntityTypeEnum = pgEnum('audit_log_entity_type', [
   'journal_entry', 'account',
   'invoice', 'invoice_payment', 'estimate', 'bill', 'bill_payment', 'expense', 'customer', 'vendor', 'product', 'transfer',
-  'pay_run', 'tax_return', 'bank_connection', 'bank_account',
+  'pay_run', 'tax_return', 'bank_connection', 'bank_account', 'insurance_policy', 'loan',
 ]);
 export const auditLogActionEnum = pgEnum('audit_log_action', ['create', 'update', 'delete']);
 
@@ -1822,4 +1822,62 @@ export const bankAccounts = pgTable(
     index('ix_bank_accounts_connection').on(t.connectionId),
     index('ix_bank_accounts_org_team').on(t.organizationId, t.teamId),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// Banking registers: insurance policies and loans the company keeps track of
+// ---------------------------------------------------------------------------
+
+/** A policy the company holds. A record to keep and be reminded of, not an insurance product. */
+export const insurancePolicies = pgTable(
+  'insurance_policies',
+  {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
+    id: uuid('id').primaryKey().defaultRandom(),
+    carrier: text('carrier').notNull(),
+    policyNumber: text('policy_number'),
+    /** general_liability | property | auto | workers_comp | cyber | professional | health | life | umbrella | other */
+    kind: text('kind').notNull().default('general_liability'),
+    coverageAmount: numeric('coverage_amount', { precision: 14, scale: 2 }),
+    premium: numeric('premium', { precision: 14, scale: 2 }),
+    /** monthly | quarterly | annual */
+    premiumFrequency: text('premium_frequency').notNull().default('annual'),
+    startDate: date('start_date'),
+    renewalDate: date('renewal_date'),
+    /** active | cancelled */
+    status: text('status').notNull().default('active'),
+    contact: text('contact'),
+    notes: text('notes'),
+    ...timestamps,
+  },
+  (t) => [index('ix_insurance_renewal').on(t.renewalDate), index('ix_insurance_policies_org_team').on(t.organizationId, t.teamId)],
+);
+
+/** A loan or credit line the company owes. The balance and next payment are kept by hand; the books are unchanged. */
+export const loans = pgTable(
+  'loans',
+  {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
+    id: uuid('id').primaryKey().defaultRandom(),
+    lender: text('lender').notNull(),
+    name: text('name').notNull(),
+    /** term | line_of_credit | equipment | mortgage | sba | other */
+    kind: text('kind').notNull().default('term'),
+    originalAmount: numeric('original_amount', { precision: 14, scale: 2 }),
+    balance: numeric('balance', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** Annual percentage, for example 7.250. */
+    interestRate: numeric('interest_rate', { precision: 6, scale: 3 }),
+    paymentAmount: numeric('payment_amount', { precision: 14, scale: 2 }),
+    /** monthly | quarterly | annual */
+    paymentFrequency: text('payment_frequency').notNull().default('monthly'),
+    nextPaymentDate: date('next_payment_date'),
+    maturityDate: date('maturity_date'),
+    /** active | paid_off */
+    status: text('status').notNull().default('active'),
+    notes: text('notes'),
+    ...timestamps,
+  },
+  (t) => [index('ix_loans_next_payment').on(t.nextPaymentDate), index('ix_loans_org_team').on(t.organizationId, t.teamId)],
 );

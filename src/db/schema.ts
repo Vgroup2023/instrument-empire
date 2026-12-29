@@ -47,7 +47,7 @@ export const documentEntityTypeEnum = pgEnum('document_entity_type', [
 export const auditLogEntityTypeEnum = pgEnum('audit_log_entity_type', [
   'journal_entry', 'account',
   'invoice', 'invoice_payment', 'estimate', 'bill', 'bill_payment', 'expense', 'customer', 'vendor', 'product', 'transfer',
-  'pay_run', 'tax_return',
+  'pay_run', 'tax_return', 'bank_connection', 'bank_account',
 ]);
 export const auditLogActionEnum = pgEnum('audit_log_action', ['create', 'update', 'delete']);
 
@@ -1761,4 +1761,65 @@ export const recordArchives = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('ix_record_archives_org_created').on(t.organizationId, t.createdAt)],
+);
+
+// ---------------------------------------------------------------------------
+// Banking: connections to the company's own banks, and the accounts they expose
+// ---------------------------------------------------------------------------
+
+/** One sign-in to one bank through the bank-data provider. The provider's access token is stored encrypted and never leaves the server. */
+export const bankConnections = pgTable(
+  'bank_connections',
+  {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
+    id: uuid('id').primaryKey().defaultRandom(),
+    provider: text('provider').notNull().default('plaid'),
+    institutionId: text('institution_id'),
+    institutionName: text('institution_name').notNull(),
+    /** The provider's id for this sign-in (Plaid: item_id). */
+    externalId: text('external_id').notNull(),
+    /** AES-256-GCM, see src/lib/banking/vault.ts. */
+    accessTokenEnc: text('access_token_enc').notNull(),
+    /** Where the next transaction sync starts. */
+    syncCursor: text('sync_cursor'),
+    /** active | login_required | error */
+    status: text('status').notNull().default('active'),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    createdBy: text('created_by'),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('ux_bank_connections_external').on(t.organizationId, t.provider, t.externalId), index('ix_bank_connections_org_team').on(t.organizationId, t.teamId)],
+);
+
+/** An account at a bank (connected, or typed in by hand). The ledger account is the chart-of-accounts Bank account its transactions post against. */
+export const bankAccounts = pgTable(
+  'bank_accounts',
+  {
+    organizationId: uuid('organization_id').notNull().default(sql`default_org_id()`),
+    teamId: uuid('team_id'),
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Empty for an account added by hand. */
+    connectionId: uuid('connection_id').references(() => bankConnections.id, { onDelete: 'cascade' }),
+    externalId: text('external_id'),
+    name: text('name').notNull(),
+    officialName: text('official_name'),
+    /** Last four digits only. */
+    mask: text('mask'),
+    /** checking | savings | credit | loan | other */
+    kind: text('kind').notNull().default('checking'),
+    currency: text('currency').notNull().default('USD'),
+    balanceCurrent: numeric('balance_current', { precision: 14, scale: 2 }),
+    balanceAvailable: numeric('balance_available', { precision: 14, scale: 2 }),
+    balanceAt: timestamp('balance_at', { withTimezone: true }),
+    ledgerAccountId: uuid('ledger_account_id').references(() => accounts.id, { onDelete: 'set null' }),
+    active: boolean('active').notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('ux_bank_accounts_external').on(t.organizationId, t.connectionId, t.externalId),
+    index('ix_bank_accounts_connection').on(t.connectionId),
+    index('ix_bank_accounts_org_team').on(t.organizationId, t.teamId),
+  ],
 );

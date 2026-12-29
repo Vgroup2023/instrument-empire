@@ -19,7 +19,7 @@ type Action = (typeof ACTIONS)[number];
 
 /** Every capability is "<resource>:<action>". The resource list is the closed set the app protects. */
 export const RESOURCES = {
-  finance: ['invoice', 'estimate', 'customer', 'vendor', 'bill', 'payment', 'journal', 'expense', 'transfer', 'account', 'bookkeeping', 'tax', 'report'],
+  finance: ['invoice', 'estimate', 'customer', 'vendor', 'bill', 'payment', 'journal', 'expense', 'transfer', 'account', 'banking', 'bookkeeping', 'tax', 'report'],
   sales: ['crm', 'rfq', 'quote'],
   operations: ['order', 'shipment', 'agent', 'desk', 'product'],
   people: ['time', 'schedule', 'payroll'],

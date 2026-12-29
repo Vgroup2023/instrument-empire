@@ -4,9 +4,15 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 
 const root = 'src/app/dashboard';
 const pages = new Set(['/dashboard']);
-for (const e of readdirSync(root, { withFileTypes: true })) {
-  if (e.isDirectory() && existsSync(`${root}/${e.name}/page.tsx`)) pages.add(`/dashboard/${e.name}`);
+// Pages can sit in folders inside a section (for example /dashboard/banking/accounts), so look all the way down.
+function walk(dir, url) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (!e.isDirectory() || e.name.startsWith('[') || e.name.startsWith('(')) continue;
+    if (existsSync(`${dir}/${e.name}/page.tsx`)) pages.add(`${url}/${e.name}`);
+    walk(`${dir}/${e.name}`, `${url}/${e.name}`);
+  }
 }
+walk(root, '/dashboard');
 const nav = readFileSync('src/components/layout/navGroups.ts', 'utf8');
 const listed = new Set([...nav.matchAll(/href: '([^']+)'/g)].map((m) => m[1]));
 

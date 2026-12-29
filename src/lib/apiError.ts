@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { QboApiError, QboNotConnectedError } from '@/lib/quickbooks/client';
+import { ProviderError } from '@/lib/banking/plaid';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/validation';
 
 /** The Postgres error code (such as 23503), which postgres-js puts on the error or its cause. */
@@ -35,6 +36,10 @@ const DB_MESSAGES: Record<string, { status: number; error: string }> = {
  * contain the SQL and the values that were being saved).
  */
 export function apiErrorResponse(err: unknown): NextResponse {
+  if (err instanceof ProviderError) {
+    // The bank-data provider's own message is written for people ("the credentials were incorrect"); it carries no secrets.
+    return NextResponse.json({ error: err.message, code: err.code === 'NOT_CONFIGURED' ? 'not_configured' : 'provider_error' }, { status: err.code === 'NOT_CONFIGURED' ? 409 : 502 });
+  }
   if (err instanceof QboNotConnectedError) {
     return NextResponse.json({ error: err.message, code: 'not_connected' }, { status: 409 });
   }

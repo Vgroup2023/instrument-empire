@@ -84,7 +84,7 @@ export function NavLinksList({ groups }: { groups: NavGroup[] }) {
   return (
     <nav className="flex-1 space-y-2 overflow-y-auto px-3 py-4" aria-label="Main menu">
       {groups.map((group) => (
-        <Section key={group.title || 'root'} group={group} pathname={pathname} open={!group.title || opened.has(group.title)} onToggle={() => toggle(group.title)} onWarm={warm} />
+        <Section key={group.title || 'root'} group={group} pathname={pathname} open={!group.title || group.flat || opened.has(group.title)} onToggle={() => toggle(group.title)} onWarm={warm} />
       ))}
     </nav>
   );
@@ -95,7 +95,7 @@ function Section({ group, pathname, open, onToggle, onWarm }: { group: NavGroup;
   const hasActive = group.items.some((i) => isActive(pathname, i.href));
   return (
     <div>
-      {group.title ? (
+      {group.title && !group.flat ? (
         <button
           type="button"
           onClick={onToggle}
@@ -103,7 +103,7 @@ function Section({ group, pathname, open, onToggle, onWarm }: { group: NavGroup;
           aria-controls={id}
           className={cn(
             'push push-dark flex w-full items-center justify-between rounded-lg bg-white/[0.05] px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/50',
-            hasActive ? 'text-slate-100' : 'text-steel-500 hover:text-slate-100',
+            hasActive ? 'text-slate-100' : 'text-slate-300 hover:text-white',
           )}
         >
           <span>{group.title}</span>

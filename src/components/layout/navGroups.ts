@@ -15,6 +15,8 @@ export interface NavItem {
 export interface NavGroup {
   title: string;
   items: NavItem[];
+  /** A page that stands on its own: shown as a plain link at the top of the menu, with no section header. */
+  flat?: boolean;
 }
 
 // Single source of truth for the app's navigation. The desktop Sidebar, the
@@ -26,13 +28,10 @@ export interface NavGroup {
 // alphabetically by label, so a page is easy to find. Keep new pages in alphabetical order.
 export const navGroups: NavGroup[] = [
   {
-    title: 'Insights',
+    title: 'Overview',
+    flat: true,
     items: [
-      { href: '/dashboard/ar-ap', label: 'A/R & A/P aging', icon: '⏱️', description: 'Who owes you money, and which bills are coming due.' },
-      { href: '/dashboard/anomalies', label: 'Anomaly detection', icon: '🚨', description: 'Duplicates, unusual amounts and unbalanced entries in your ledger.' },
-      { href: '/dashboard/flux-analysis', label: 'Flux analysis', icon: '📐', description: 'What changed between periods, line by line.' },
       { href: '/dashboard', label: 'Overview', icon: '📊', description: 'Profitability, cash flow and balance sheet health.' },
-      { href: '/dashboard/sales', label: 'Sales breakdown', icon: '📈', description: "What's driving revenue, by customer and by product." },
     ],
   },
   {
@@ -43,6 +42,7 @@ export const navGroups: NavGroup[] = [
       { href: '/dashboard/mail', label: 'Mail', icon: '✉️', description: 'Every email to and from customers and leads, in conversations you can read, reply to and keep on their history.' },
       { href: '/dashboard/quoting-rules', label: 'Quoting rules', icon: '⚙️', description: 'Pricing policy, material prices, routing rules and job history behind every quote.' },
       { href: '/dashboard/rfqs', label: 'RFQs to quotes', icon: '📥', description: 'Read incoming RFQs, cost them with your rules, flag stale inputs, approve before anything goes out.' },
+      { href: '/dashboard/sales', label: 'Sales breakdown', icon: '📈', description: "What's driving revenue, by customer and by product." },
     ],
   },
   {
@@ -67,11 +67,14 @@ export const navGroups: NavGroup[] = [
   {
     title: 'Accounting',
     items: [
+      { href: '/dashboard/ar-ap', label: 'A/R & A/P aging', icon: '⏱️', description: 'Who owes you money, and which bills are coming due.' },
       { href: '/dashboard/bookkeeping', label: 'AI bookkeeping', icon: '🧠', description: 'Statements read, matched and categorized for you to approve.' },
+      { href: '/dashboard/anomalies', label: 'Anomaly detection', icon: '🚨', description: 'Duplicates, unusual amounts and unbalanced entries in your ledger.' },
       { href: '/dashboard/audit-log', label: 'Audit log', icon: '🕵️', description: 'What changed in the books, and when.' },
       { href: '/dashboard/bills', label: 'Bills', icon: '🧮', description: 'Enter, approve and pay vendor bills.' },
       { href: '/dashboard/accounts', label: 'Chart of accounts', icon: '📚', description: 'Your accounts and their balances.' },
       { href: '/dashboard/expenses', label: 'Expenses', icon: '💳', description: 'Record spending by category.' },
+      { href: '/dashboard/flux-analysis', label: 'Flux analysis', icon: '📐', description: 'What changed between periods, line by line.' },
       { href: '/dashboard/journal-entries', label: 'Journal entries', icon: '📒', description: 'Post and review manual entries.' },
       { href: '/dashboard/capital', label: 'QuickBooks Capital', icon: '🏦', description: 'Your loans and how you compare to peer businesses.', demoProvider: 'capital' },
       { href: '/dashboard/reconciliation', label: 'Reconciliation', icon: '🧾', description: 'Match your books to the bank statement.' },

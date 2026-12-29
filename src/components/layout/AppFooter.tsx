@@ -5,7 +5,7 @@ import { BRAND } from '@/lib/brand';
 export function AppFooter() {
   const year = new Date().getFullYear();
   return (
-    <footer className="shrink-0 border-t border-white/10 bg-header-gradient px-4 py-3 text-xs text-slate-200 print:hidden lg:px-8">
+    <footer className="shrink-0 border-t border-white/10 glass-dark px-4 py-3 text-xs text-slate-200 print:hidden lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
         <p>
           © {year} {BRAND.name} · {BRAND.tagline}

@@ -18,7 +18,7 @@ export async function TopBar() {
   const initials = (me?.name ?? 'Office team').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || 'OE';
 
   return (
-    <header className="safe-top flex min-h-16 items-center justify-between gap-2 border-b border-white/10 bg-header-gradient px-4 print:hidden lg:px-8">
+    <header className="safe-top flex min-h-16 items-center justify-between gap-2 border-b border-white/10 glass-dark z-30 px-4 print:hidden lg:px-8">
       <div className="flex min-w-0 items-center gap-2">
         <MobileNavDrawer groups={groupsFor(me)} />
         {/* eslint-disable-next-line @next/next/no-img-element */}

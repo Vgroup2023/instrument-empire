@@ -30,7 +30,7 @@ export async function MasterTabGrid({ badges, excludeHref }: { badges: Record<st
                   prefetch={false}
                     key={item.href}
                     href={item.href}
-                    className="group flex items-start gap-3 rounded-xl2 border border-slate-200 bg-surface p-4 shadow-card transition hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
+                    className="group flex items-start gap-3 glass-card glass-lift rounded-xl2 p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
                   >
                     <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-lg group-hover:bg-brand-100">
                       {item.icon}

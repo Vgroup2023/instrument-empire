@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn';
 import { timeAgo, pctChange, LOW_STOCK_AT, type ActivityItem, type Overview } from '@/lib/dashboard/overview';
 import { Donut, SalesLineChart, compact } from './Charts';
 
-const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-card';
+const card = 'glass-card rounded-2xl';
 const money0 = (v: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
 const num = (v: number) => v.toLocaleString('en-US');
 
@@ -22,7 +22,7 @@ function Delta({ now, before, label = 'vs last month' }: { now: number; before: 
 
 function Kpi({ href, label, value, icon, tint, children }: { href: string; label: string; value: string; icon: string; tint: string; children: ReactNode }) {
   return (
-    <Link prefetch={false} href={href} className={cn(card, 'group flex items-start justify-between p-5 transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500')}>
+    <Link prefetch={false} href={href} className={cn(card, 'group flex items-start justify-between p-5 glass-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500')}>
       <div className="min-w-0">
         <p className="text-[13px] font-medium text-slate-600">{label}</p>
         <p className="mt-2 text-[28px] font-bold leading-none tracking-tight text-[#0f2447]">{value}</p>
@@ -159,7 +159,7 @@ function Row({ dot, label, value, valueClass }: { dot: string; label: string; va
 
 function MiniCard({ href, title, big, sub, icon, tint, children }: { href: string; title: string; big: string; sub: string; icon: string; tint: string; children: ReactNode }) {
   return (
-    <Link prefetch={false} href={href} className={cn(card, 'group block p-5 transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500')}>
+    <Link prefetch={false} href={href} className={cn(card, 'group block p-5 glass-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500')}>
       <div className="flex items-start justify-between">
         <div>
           <p className="text-[13px] font-semibold text-[#0f2447]">{title}</p>
@@ -219,7 +219,7 @@ export function TeamCard({ o }: { o: Overview }) {
 
 export function FinancialCard({ revenue, expenses, net, available }: { revenue: number; expenses: number; net: number; available: boolean }) {
   return (
-    <Link prefetch={false} href="/dashboard/ar-ap" className={cn(card, 'group block p-5 transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500')}>
+    <Link prefetch={false} href="/dashboard/ar-ap" className={cn(card, 'group block p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500')}>
       <div className="flex items-start justify-between">
         <div>
           <p className="text-[15px] font-semibold text-[#0f2447]">Financial overview</p>

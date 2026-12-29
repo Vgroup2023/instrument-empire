@@ -16,12 +16,14 @@ const storageHosts = ['https://*.supabase.co', storageOrigin].filter(Boolean).jo
 
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' 'inline-speculation-rules'${isDev ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' 'inline-speculation-rules' https://cdn.plaid.com${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   // Supabase Storage: files are uploaded to and shown from short-lived signed addresses on the project domain.
   `img-src 'self' data: ${storageHosts}`,
   "font-src 'self'",
-  `connect-src 'self' ${storageHosts}`,
+  `connect-src 'self' ${storageHosts} https://*.plaid.com`,
+  // The bank's own sign-in window, shown by Plaid inside this page.
+  "frame-src https://cdn.plaid.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

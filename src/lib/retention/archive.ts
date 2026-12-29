@@ -16,6 +16,8 @@ import { TENANT_TABLES } from '@/lib/tenancy/tables';
 const MAX_ROWS_PER_TABLE = 1_000_000;
 // The archive list itself is not part of an archive: it would describe itself.
 const SKIP = new Set(['record_archives']);
+// Secrets that are not company records are never written into an archive (a downloaded file travels). The row is kept; only the secret is replaced.
+const REDACT: Record<string, Record<string, string>> = { bank_connections: { accessTokenEnc: '[not archived]' } };
 
 const tablesByName = new Map<string, PgTable>();
 for (const value of Object.values(schema)) if (is(value, PgTable)) tablesByName.set(getTableName(value), value);
@@ -39,7 +41,8 @@ export async function buildArchive(meta: { organizationId: string; retentionYear
     const rows = await db.select().from(table).limit(MAX_ROWS_PER_TABLE + 1);
     if (rows.length > MAX_ROWS_PER_TABLE) throw new Error(`"${name}" has more than ${MAX_ROWS_PER_TABLE} rows, which is more than one archive can hold. Contact support.`);
     rowCounts[name] = rows.length;
-    for (const row of rows) body.push(JSON.stringify({ table: name, row }));
+    const redact = REDACT[name];
+    for (const row of rows) body.push(JSON.stringify({ table: name, row: redact ? { ...row, ...redact } : row }));
   }
   lines.push(JSON.stringify({ manifest: { format: 'globlexai-archive', version: 1, organizationId: meta.organizationId, createdAt: (meta.createdAt ?? new Date()).toISOString(), retentionYears: meta.retentionYears, rowCounts } }));
   const bytes = gzipSync(Buffer.from([...lines, ...body].join('\n') + '\n', 'utf8'), { level: 9 });

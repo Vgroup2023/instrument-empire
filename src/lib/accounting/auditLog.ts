@@ -13,7 +13,7 @@ import { currentActor } from '@/lib/tenancy/actor';
 export type AuditEntityType =
   | 'journal_entry' | 'account'
   | 'invoice' | 'invoice_payment' | 'estimate' | 'bill' | 'bill_payment' | 'expense' | 'customer' | 'vendor' | 'product' | 'transfer'
-  | 'pay_run' | 'tax_return';
+  | 'pay_run' | 'tax_return' | 'bank_connection' | 'bank_account';
 export type AuditAction = 'create' | 'update' | 'delete';
 
 export interface AuditLogEntry {

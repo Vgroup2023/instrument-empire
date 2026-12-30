@@ -84,6 +84,8 @@ jobs:
         run: npm run qa:retention
       - name: Banking tests
         run: npm run qa:banking
+      - name: Insurance and lending register tests
+        run: npm run qa:registers
 
       - name: Build
         run: npm run build
@@ -169,6 +171,8 @@ jobs:
         run: npm run qa:retention
       - name: Banking tests (with database)
         run: npm run qa:banking
+      - name: Insurance and lending register tests (with database)
+        run: npm run qa:registers
 
       - name: Bookkeeping tests (with database)
         run: npm run qa:bookkeeping

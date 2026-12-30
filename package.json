@@ -41,7 +41,8 @@
     "qa:compliance": "tsx scripts/qa/compliance.test.ts",
     "qa:admin": "tsx scripts/qa/admin.test.ts",
     "qa:retention": "tsx scripts/qa/retention.test.ts",
-    "qa:banking": "tsx scripts/qa/banking.test.ts"
+    "qa:banking": "tsx scripts/qa/banking.test.ts",
+    "qa:registers": "tsx scripts/qa/registers.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

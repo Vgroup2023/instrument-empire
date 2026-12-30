@@ -19,7 +19,7 @@ export const TENANT_TABLES: Record<string, Scoping> = {
   invoices: org, invoice_lines: org, invoice_payments: org, estimates: org, estimate_lines: org,
   bills: org, bill_lines: org, bill_payments: org, journal_entries: org, journal_lines: org,
   expenses: org, expense_lines: org, transfers: org, payment_links: org, recurring_templates: org,
-  bank_transactions: org, bank_connections: org, bank_accounts: org, bookkeeping_rules: org, tax_returns: org, audit_log: org,
+  bank_transactions: org, bank_connections: org, bank_accounts: org, insurance_policies: org, loans: org, bookkeeping_rules: org, tax_returns: org, audit_log: org,
   // Everyone in the organization can use the files library today, so its rows are shared too.
   documents: org, files: org,
   // Records retention: the period the organization keeps its records, and the archives taken of them.

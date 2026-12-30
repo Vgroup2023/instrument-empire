@@ -288,6 +288,13 @@
       "when": 1798581689094,
       "tag": "0040_harden_function_search_path",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798583160090,
+      "tag": "0041_banking_registers",
+      "breakpoints": true
     }
   ]
 }

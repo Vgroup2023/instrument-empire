@@ -48,7 +48,7 @@ export function CallsClient({ initialCalls, callable, voice }: {
   }
   const tab = (key: CallFilter, label: string, n?: number) => (
     <button key={key} type="button" role="tab" aria-selected={filter === key} onClick={() => setFilter(key)}
-      className={`rounded-md px-3 py-1.5 text-sm font-medium ${filter === key ? 'push push-navy bg-royal-gradient text-white' : 'push push-light bg-white text-slate-600 hover:bg-slate-100'}`}>{label}{n ? ` (${n})` : ''}</button>
+      className={`rounded-md px-3 py-1.5 text-sm font-medium ${filter === key ? 'push push-navy bg-royal-gradient text-white' : 'push push-light bg-white/80 text-slate-600 hover:bg-slate-100'}`}>{label}{n ? ` (${n})` : ''}</button>
   );
 
   return (
@@ -58,7 +58,7 @@ export function CallsClient({ initialCalls, callable, voice }: {
           <strong>Calling from here is not set up.</strong> Your administrator adds the Twilio settings (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM, see the guide, Part 16.1). You can still log calls by hand, and calls reported by your phone system appear here.
         </div>
       ) : (
-        <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600">
+        <div className="glass-card rounded-lg p-3 text-xs text-slate-600">
           Point your Twilio number&apos;s <em>a call comes in</em> setting at <code className="break-all">{voice.baseUrl}/api/integrations/twilio/inbound</code> and its status callback at <code className="break-all">{voice.baseUrl}/api/integrations/twilio/status</code>.
           {voice.forwarding ? ' Incoming calls ring your forwarding number.' : ' Incoming calls take a message (set CALLS_FORWARD_TO to ring a phone first).'}
           {voice.record ? ' Recording is on: both people hear a notice.' : ' Recording is off.'}
@@ -71,12 +71,12 @@ export function CallsClient({ initialCalls, callable, voice }: {
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {([['Calls', stats.total], ['Incoming', stats.incoming], ['Outgoing', stats.outgoing], ['Missed', stats.missed], ['Average length', formatDuration(stats.avgSeconds)]] as const).map(([label, v]) => (
-          <div key={label} className="rounded-xl2 border border-slate-200 bg-surface p-3"><div className="text-xs text-slate-500">{label}</div><div className="text-xl font-semibold text-slate-900">{v}</div></div>
+          <div key={label} className="glass-card glass-lift rounded-xl2 p-3"><div className="text-xs text-slate-500">{label}</div><div className="text-xl font-semibold text-slate-900">{v}</div></div>
         ))}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Call filters" className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-white p-0.5">
+        <div role="tablist" aria-label="Call filters" className="inline-flex flex-wrap rounded-lg border border-white/80 bg-white/70 p-0.5 backdrop-blur-sm">
           {tab('follow-up', 'Needs a call back', stats.followUp)}{tab('all', 'All')}{tab('missed', 'Missed', stats.missed)}{tab('out', 'Outgoing')}
         </div>
         <div className="flex items-center gap-2">
@@ -85,7 +85,7 @@ export function CallsClient({ initialCalls, callable, voice }: {
         </div>
       </div>
 
-      <ul className="divide-y divide-slate-100 rounded-xl2 border border-slate-200 bg-surface" aria-label="Calls">
+      <ul className="glass-card divide-y divide-slate-100/80 rounded-xl2" aria-label="Calls">
         {list.length === 0 ? <li className="px-5 py-12 text-center text-sm text-slate-500">{filter === 'follow-up' ? 'No one is waiting for a call back.' : q ? 'No calls match that search.' : 'No calls yet. Calls you make or log, and calls your phone system reports, appear here.'}</li> : null}
         {list.map((c) => {
           const status = statusOf(c.summary);

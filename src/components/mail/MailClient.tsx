@@ -64,7 +64,7 @@ export function MailClient({ initialThreads, initialDrafts, recipients, sending,
 
   const tab = (key: View, label: string, n?: number) => (
     <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => { setView(key); setSelected(null); }}
-      className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === key ? 'push push-navy bg-royal-gradient text-white' : 'push push-light bg-white text-slate-600 hover:bg-slate-100'}`}>
+      className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === key ? 'push push-navy bg-royal-gradient text-white' : 'push push-light bg-white/80 text-slate-600 hover:bg-slate-100'}`}>
       {label}{n ? ` (${n})` : ''}
     </button>
   );
@@ -79,7 +79,7 @@ export function MailClient({ initialThreads, initialDrafts, recipients, sending,
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Mail folders" className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-white p-0.5">
+        <div role="tablist" aria-label="Mail folders" className="inline-flex flex-wrap rounded-lg border border-white/80 bg-white/70 p-0.5 backdrop-blur-sm">
           {tab('needs-reply', 'Needs reply', counts['needs-reply'])}
           {tab('all', 'All', counts.all)}
           {tab('sent', 'Sent', counts.sent)}
@@ -95,7 +95,7 @@ export function MailClient({ initialThreads, initialDrafts, recipients, sending,
         <DraftsList drafts={drafts} onDone={async (m) => { await refresh(); notify(m); }} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
-          <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto rounded-xl2 border border-slate-200 bg-surface" aria-label="Conversations">
+          <div className="glass-card rounded-xl2"><ul className="max-h-[70vh] divide-y divide-slate-100/80 overflow-y-auto rounded-xl2" aria-label="Conversations">
             {list.length === 0 ? <li className="px-4 py-10 text-center text-sm text-slate-500">{view === 'needs-reply' ? 'Nothing needs a reply.' : q ? 'No mail matches that search.' : 'No email yet. Email you send from here, and email forwarded to the CRM, appears here.'}</li> : null}
             {list.map((t) => (
               <li key={t.key}>
@@ -110,8 +110,9 @@ export function MailClient({ initialThreads, initialDrafts, recipients, sending,
               </li>
             ))}
           </ul>
+          </div>
 
-          <div className="min-w-0 rounded-xl2 border border-slate-200 bg-surface">
+          <div className="glass-card min-w-0 rounded-xl2">
             {!open ? <p className="px-5 py-16 text-center text-sm text-slate-500">Select a conversation to read it.</p> : (
               <div className="p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
@@ -127,7 +128,7 @@ export function MailClient({ initialThreads, initialDrafts, recipients, sending,
                 </div>
                 <ol className="mt-3 space-y-3">
                   {open.messages.map((m) => (
-                    <li key={m.id} className={`rounded-lg border p-3 ${m.direction === 'out' ? 'ml-6 border-blue-100 bg-blue-50/50' : 'mr-6 border-slate-200 bg-white'}`}>
+                    <li key={m.id} className={`rounded-lg border p-3 ${m.direction === 'out' ? 'ml-6 border-brand-200/70 bg-brand-50/60' : 'mr-6 border-white/80 bg-white/75'}`}>
                       <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                         <span className="font-medium text-slate-700">{m.direction === 'out' ? `${m.actor} (sent)` : open.contactName}</span>
                         <span>{new Date(m.at).toLocaleString()}</span>
@@ -156,7 +157,7 @@ function DraftsList({ drafts, onDone }: { drafts: MailDraft[]; onDone: (message:
   const { notify } = useToast();
   const [edits, setEdits] = useState<Record<string, { subject: string; body: string }>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  if (!drafts.length) return <p className="rounded-xl2 border border-slate-200 bg-surface px-5 py-12 text-center text-sm text-slate-500">No drafts are waiting. The Follow-up agent writes drafts for people you have not been in touch with; nothing is sent until you approve it.</p>;
+  if (!drafts.length) return <p className="glass-card rounded-xl2 px-5 py-12 text-center text-sm text-slate-500">No drafts are waiting. The Follow-up agent writes drafts for people you have not been in touch with; nothing is sent until you approve it.</p>;
   async function act(d: MailDraft, action: 'send' | 'dismiss') {
     setBusy(d.id);
     try {
@@ -174,7 +175,7 @@ function DraftsList({ drafts, onDone }: { drafts: MailDraft[]; onDone: (message:
       {drafts.map((d) => {
         const e = edits[d.id] ?? { subject: d.subject ?? '', body: d.body };
         return (
-          <li key={d.id} className="rounded-xl2 border border-slate-200 bg-surface p-4">
+          <li key={d.id} className="glass-card rounded-xl2 p-4">
             <p className="text-sm font-medium text-slate-900">To {d.contactName}{d.contactEmail ? ` <${d.contactEmail}>` : ''}</p>
             {d.reason ? <p className="text-xs text-slate-500">{d.reason}</p> : null}
             <div className="mt-2 space-y-2">

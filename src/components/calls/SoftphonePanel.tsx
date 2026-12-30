@@ -23,7 +23,7 @@ export function SoftphonePanel({ phone, notice }: {
   }, [s.phase]);
 
   return (
-    <section aria-label="Browser phone" className="rounded-xl2 border border-slate-200 bg-surface p-4">
+    <section aria-label="Browser phone" className="glass-card rounded-xl2 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-semibold text-slate-900">Phone in your browser</h2>
         {s.phase !== 'off' && s.phase !== 'error' ? (

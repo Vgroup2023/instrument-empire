@@ -122,17 +122,17 @@ export function ChatClient({ initialChannels, me, openDeal, openChannel }: { ini
 
   return (
     <div className="grid gap-4 lg:grid-cols-[17rem_1fr]">
-      <aside className="rounded-xl2 border border-slate-200 bg-surface pb-2" aria-label="Conversations">
+      <aside className="glass-card rounded-xl2 pb-2" aria-label="Conversations">
         {group('Channels', channels.filter((c) => c.kind === 'everyone' || c.kind === 'department'))}
         {group('Deals', channels.filter((c) => c.kind === 'deal'))}
         {group('Direct messages', channels.filter((c) => c.kind === 'direct'))}
         {me.canWrite ? <div className="px-3 pt-3"><Button variant="secondary" size="sm" onClick={() => setPicking(true)}>New message</Button></div> : null}
       </aside>
 
-      <section className="flex min-h-[60vh] flex-col rounded-xl2 border border-slate-200 bg-surface" aria-label="Messages">
+      <section className="glass-card flex min-h-[60vh] flex-col rounded-xl2" aria-label="Messages">
         {!current ? <p className="m-auto px-5 py-16 text-sm text-slate-500">Choose a conversation.</p> : (
           <>
-            <header className="border-b border-slate-100 px-4 py-3"><h2 className="text-sm font-semibold text-slate-900">{current.kind === 'direct' ? current.name : `# ${current.name}`}</h2>
+            <header className="border-b border-slate-100/80 px-4 py-3"><h2 className="text-sm font-semibold text-slate-900">{current.kind === 'direct' ? current.name : `# ${current.name}`}</h2>
               <p className="text-xs text-slate-500">{current.kind === 'everyone' ? 'Everyone in the organization' : current.kind === 'department' ? 'Everyone in this department' : current.kind === 'deal' ? 'About this deal. Everyone who can open the CRM can read it' : 'Just the two of you'}</p></header>
             <div ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }} className="max-h-[60vh] flex-1 space-y-1 overflow-y-auto px-4 py-3" role="log" aria-live="polite">
               {shown.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">No messages yet. Say hello.</p> : null}

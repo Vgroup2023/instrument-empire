@@ -30,6 +30,7 @@ export function ClockCalendar() {
   }, [open]);
 
   const time = now?.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }) ?? '';
+  const timeShort = now?.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) ?? '';
   const date = now?.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) ?? '';
   const zone = now ? (new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(now).find((p) => p.type === 'timeZoneName')?.value ?? '') : '';
 
@@ -53,12 +54,13 @@ export function ClockCalendar() {
       >
         <NavIcon name="calendar" size={20} />
         <span className="text-left leading-tight" suppressHydrationWarning>
+          <span className="hidden whitespace-nowrap text-[13px] font-semibold tabular-nums min-[360px]:block sm:hidden">{timeShort || ' '}</span>
           <span className="hidden whitespace-nowrap text-[13px] font-semibold tabular-nums sm:block">{time || ' '}</span>
           <span className="hidden text-[11px] text-slate-300 sm:block">{date ? `${date} · ${zone}` : ' '}</span>
         </span>
       </button>
       {open ? (
-        <div role="dialog" aria-label="Calendar" className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-xl">
+        <div role="dialog" aria-label="Calendar" className="fixed inset-x-3 top-[calc(4.25rem+env(safe-area-inset-top,0px))] z-50 mx-auto w-auto max-w-sm rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mx-0 sm:mt-2 sm:w-72">
           <div className="mb-2 flex items-center justify-between">
             <button type="button" onClick={() => shift(-1)} aria-label="Previous month" className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-100">‹</button>
             <span className="text-sm font-semibold">{title}</span>

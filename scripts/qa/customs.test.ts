@@ -19,6 +19,9 @@ async function withDb() {
     await db.delete(customers).where(or(like(customers.displayName, 'QA Customs %'), like(customers.externalRef, 'QA-CUSTOMS-%')));
   };
   await clean();
+  // Dated today, so it always falls inside "this year" (a fixed date stopped doing so when the year turned).
+  const invoiceDate = new Date().toISOString().slice(0, 10);
+  const dueDate = new Date(Date.parse(`${invoiceDate}T00:00:00Z`) + 15 * 86_400_000).toISOString().slice(0, 10);
   const before = await getProfitAndLoss('this-year');
 
   // A customer keeps its contact person, both addresses and its tax numbers, and a partial update leaves the rest alone.
@@ -35,7 +38,7 @@ async function withDb() {
   // ACE's invoice: 35.95 of duties and fees plus 125 of brokerage.
   const input = {
     importer: { displayName: 'QA Customs Meridian Apparel Co.', externalRef: 'QA-CUSTOMS-IMP-1', email: 'ap@meridian.example', billAddr: { Line1: '9 Fashion Ave', City: 'New York', Region: 'NY', Postal: '10018' } },
-    invoiceNumber: 'QA-CUSTOMS-INV-1042313', entryNumber: 'S4R-1042313-6', invoiceDate: '2026-12-19', terms: 'Net 15', note: 'Entry summary',
+    invoiceNumber: 'QA-CUSTOMS-INV-1042313', entryNumber: 'S4R-1042313-6', invoiceDate: invoiceDate, terms: 'Net 15', note: 'Entry summary',
     charges: [
       { description: 'Line 001 — 6109.10.0012 Men’s knit cotton T-shirts', kind: 'duty', amount: 1.36 },
       { description: 'Merchandise Processing Fee (MPF, class 499)', kind: 'mpf', amount: 34.58 },
@@ -48,7 +51,7 @@ async function withDb() {
   assert.equal(first.invoice.TotalAmt, 160.95);
   assert.equal(first.invoice.ExternalRef, 'QA-CUSTOMS-INV-1042313');
   assert.equal(first.invoice.EntryNumber, 'S4R-1042313-6');
-  assert.equal(first.invoice.DueDate, '2027-01-03', 'Net 15 from 19 Dec');
+  assert.equal(first.invoice.DueDate, dueDate, 'Net 15 from the invoice date');
   assert.equal(first.invoice.PaymentTerms, 'Net 15');
   assert.match(first.invoice.BillToAddress ?? '', /9 Fashion Ave\nNew York, NY 10018/);
   assert.match(first.invoice.DocNumber ?? '', /^INV-\d+$/, 'Globlexus numbers its own invoices; ACE’s number is the reference');

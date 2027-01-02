@@ -53,7 +53,7 @@ export function ClockCalendar() {
       >
         <NavIcon name="calendar" size={20} />
         <span className="text-left leading-tight" suppressHydrationWarning>
-          <span className="block text-[13px] font-semibold tabular-nums">{time || ' '}</span>
+          <span className="hidden whitespace-nowrap text-[13px] font-semibold tabular-nums sm:block">{time || ' '}</span>
           <span className="hidden text-[11px] text-slate-300 sm:block">{date ? `${date} · ${zone}` : ' '}</span>
         </span>
       </button>

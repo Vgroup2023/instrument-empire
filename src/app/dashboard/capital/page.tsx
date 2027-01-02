@@ -99,9 +99,9 @@ export default async function CapitalPage() {
           </CardHeader>
           <CardBody className="space-y-4">
             {benchmarks.map((metric) => (
-              <div key={metric.metric} className="flex items-center justify-between text-sm">
-                <span className="w-52 shrink-0 font-medium text-slate-700">{metric.metric}</span>
-                <div className="flex flex-1 items-center gap-6">
+              <div key={metric.metric} className="flex flex-wrap items-center justify-between gap-y-1 text-sm">
+                <span className="w-full shrink-0 font-medium text-slate-700 sm:w-52">{metric.metric}</span>
+                <div className="flex flex-1 flex-wrap items-center gap-x-6 gap-y-1">
                   <span className="text-brand-700">
                     You:{' '}
                     <span className="font-semibold">

@@ -39,13 +39,13 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   if (!mounted || !open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain px-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain px-3 py-3 sm:px-4">
       <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} aria-hidden />
       <div
         role="dialog"
         aria-modal="true"
         className={cn(
-          'relative z-10 max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-xl2 bg-surface p-6 shadow-xl',
+          'relative z-10 max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-xl2 bg-surface p-4 shadow-xl sm:p-6',
           sizeClasses[size],
         )}
       >
@@ -54,7 +54,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
           {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
         </div>
         <div>{children}</div>
-        {footer ? <div className="mt-6 flex justify-end gap-2">{footer}</div> : null}
+        {footer ? <div className="mt-6 flex flex-wrap justify-end gap-2">{footer}</div> : null}
       </div>
     </div>,
     document.body,

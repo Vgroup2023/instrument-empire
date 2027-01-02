@@ -280,9 +280,9 @@ async function InsightsBody() {
                     ? formatCurrency(v)
                     : v.toFixed(2);
               return (
-                <div key={metric.key} className="flex items-center justify-between gap-4 text-sm">
-                  <span className="w-40 shrink-0 font-medium text-slate-700">{metric.label}</span>
-                  <div className="flex flex-1 items-center gap-6">
+                <div key={metric.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+                  <span className="w-full shrink-0 font-medium text-slate-700 sm:w-40">{metric.label}</span>
+                  <div className="flex flex-1 flex-wrap items-center gap-x-6 gap-y-1">
                     <span className={youAhead ? 'text-emerald-600' : 'text-slate-500'}>
                       You: <span className="font-semibold">{format(metric.yourValue)}</span>
                     </span>
